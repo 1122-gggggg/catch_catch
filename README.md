@@ -43,3 +43,10 @@ python main.py --machine bridge  # 橋渡し: 箱壓雙桿, 推一端進縫
 python main.py --machine mae     # 前落とし: 層板邊緣, 一點一點往前頂
 python main.py --machine hook    # フック: 勾起金屬環掛上橫銷
 ```
+
+## 台灣檯訓練
+
+- 5 種機台：`ufo` 三爪洞口 / `bridge` 橋渡し / `mae` 前落とし / `hook` フック / `yama` 山崩檯
+- 保夾：連敗 `pity_after` 次後，上升段強制 `pity_grip`（`sim/params.py` 可調）
+- 視角：`--cam front|side|top`，側面練甩爪時機
+- 自動試玩：`--auto` 打一局並計分；`--headless` 預設自動

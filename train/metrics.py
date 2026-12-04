@@ -6,11 +6,13 @@ class Metrics:
         self.hole = hole_xy
         self.tries = 0
         self.wins = 0
+        self.consec_miss = 0
         self.hist = []
 
     def score_try(self, toy_xy, win):
         self.tries += 1
         self.wins += win
+        self.consec_miss = 0 if win else self.consec_miss + 1
         err = math.dist(toy_xy, self.hole)
         self.hist.append({"err": err, "win": win})
         return err

@@ -1,0 +1,112 @@
+<mujoco model="yama">
+  <!-- 山崩檯: 金字塔盒堆 (3-2-1), 推倒/拖出取物, 崩落物理 -->
+  <compiler angle="degree" autolimits="true"/>
+  <option timestep="0.002" gravity="0 0 -9.81" iterations="100" solver="Newton">
+    <flag contact="enable"/>
+  </option>
+  <default>
+    <geom contype="1" conaffinity="1" condim="3" friction="0.9 0.05 0.05"
+          solref="-20000 -300" solimp="0.9 0.95 0.001"/>
+    <joint damping="0.5" armature="0.01"/>
+  </default>
+
+  <asset>
+    <material name="glass" rgba="0.6 0.8 1 0.25"/>
+    <material name="metal" rgba="0.4 0.4 0.45 1"/>
+    <material name="clawmat" rgba="0.9 0.3 0.2 1"/>
+    <material name="boxA" rgba="0.95 0.55 0.35 1"/>
+    <material name="boxB" rgba="0.45 0.75 0.95 1"/>
+    <material name="boxC" rgba="0.65 0.9 0.5 1"/>
+  </asset>
+
+  <worldbody>
+    <light directional="true" pos="0 0 3" dir="0 0 -1"/>
+    <geom name="floor" type="plane" size="2 2 0.1" material="metal" contype="0" conaffinity="0"/>
+
+    <body name="cabinet" pos="0 0 0">
+      <geom name="prize_floor" type="box" size="0.40 0.30 0.02" pos="0 0 0.10" friction="0.6 0.05 0.05"/>
+      <geom name="chute_floor" type="box" size="0.09 0.09 0.02" pos="0.28 0.19 0.095" contype="0" conaffinity="0"/>
+      <geom name="chute_ramp" type="box" size="0.09 0.09 0.01" pos="0.28 0.19 0.03" euler="15 0 0"/>
+      <geom name="glass_f" type="box" size="0.40 0.005 0.35" pos="0 -0.30 0.45" material="glass" contype="0" conaffinity="0"/>
+      <geom name="glass_b" type="box" size="0.40 0.005 0.35" pos="0 0.30 0.45" material="glass" contype="0" conaffinity="0"/>
+      <geom name="glass_l" type="box" size="0.005 0.30 0.35" pos="-0.40 0 0.45" material="glass" contype="0" conaffinity="0"/>
+      <geom name="glass_r" type="box" size="0.005 0.30 0.35" pos="0.40 0 0.45" material="glass" contype="0" conaffinity="0"/>
+      <geom name="top_frame" type="box" size="0.40 0.30 0.02" pos="0 0 0.82" material="metal" contype="0" conaffinity="0"/>
+    </body>
+
+    <body name="gantry_x" pos="0 0 0.78">
+      <joint name="jx" type="slide" axis="1 0 0" range="-0.32 0.32" damping="2.0"/>
+      <geom name="rail_x" type="box" size="0.36 0.03 0.02" material="metal" contype="0" conaffinity="0"/>
+      <body name="carriage" pos="0 0 0">
+        <joint name="jy" type="slide" axis="0 1 0" range="-0.22 0.22" damping="2.0"/>
+        <geom name="rail_y" type="box" size="0.03 0.26 0.02" material="metal" contype="0" conaffinity="0"/>
+        <body name="swing" pos="0 0 -0.01">
+          <joint name="swing_x" type="hinge" axis="1 0 0" range="-30 30" damping="0.05"/>
+          <joint name="swing_y" type="hinge" axis="0 1 0" range="-30 30" damping="0.05"/>
+          <geom name="pulley" type="cylinder" size="0.015 0.01" material="metal" contype="0" conaffinity="0"/>
+          <body name="cable" pos="0 0 0">
+            <joint name="jz" type="slide" axis="0 0 -1" range="0 0.55" damping="1.0"/>
+            <geom name="rope" type="cylinder" size="0.003 0.28" pos="0 0 -0.28" contype="0" conaffinity="0" material="metal"/>
+            <body name="claw_hub" pos="0 0 -0.56">
+              <geom name="hub" type="cylinder" size="0.025 0.015" material="clawmat"/>
+              <body name="finger0" pos="0.022 0 -0.01">
+                <joint name="claw0" type="hinge" axis="0 1 0" range="-10 50" damping="0.02"/>
+                <geom name="tip0" type="capsule" fromto="0 0 0 0.018 0 -0.07" size="0.008" material="clawmat" friction="1.0 0.05 0.05"/>
+              </body>
+              <body name="finger1" pos="-0.011 0.019 -0.01">
+                <joint name="claw1" type="hinge" axis="1 0 0" range="-10 50" damping="0.02"/>
+                <geom name="tip1" type="capsule" fromto="0 0 0 -0.009 -0.016 -0.07" size="0.008" material="clawmat" friction="1.0 0.05 0.05"/>
+              </body>
+              <body name="finger2" pos="-0.011 -0.019 -0.01">
+                <joint name="claw2" type="hinge" axis="-1 0 0" range="-10 50" damping="0.02"/>
+                <geom name="tip2" type="capsule" fromto="0 0 0 -0.009 0.016 -0.07" size="0.008" material="clawmat" friction="1.0 0.05 0.05"/>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+
+    <!-- 盒堆 3-2-1 (底層 z=0.155, 中層 0.225, 頂 0.295) -->
+    <body name="yabox0" pos="-0.13 0 0.155">
+      <freejoint/>
+      <geom name="yabox0_g" type="box" size="0.06 0.045 0.035" mass="0.22" material="boxA" friction="0.6 0.05 0.05"/>
+    </body>
+    <body name="yabox1" pos="0 0 0.155">
+      <freejoint/>
+      <geom name="yabox1_g" type="box" size="0.06 0.045 0.035" mass="0.22" material="boxB" friction="0.6 0.05 0.05"/>
+    </body>
+    <body name="yabox2" pos="0.13 0 0.155">
+      <freejoint/>
+      <geom name="yabox2_g" type="box" size="0.06 0.045 0.035" mass="0.22" material="boxA" friction="0.6 0.05 0.05"/>
+    </body>
+    <body name="yabox3" pos="-0.065 0 0.225">
+      <freejoint/>
+      <geom name="yabox3_g" type="box" size="0.06 0.045 0.035" mass="0.22" material="boxC" friction="0.6 0.05 0.05"/>
+    </body>
+    <body name="yabox4" pos="0.065 0 0.225">
+      <freejoint/>
+      <geom name="yabox4_g" type="box" size="0.06 0.045 0.035" mass="0.22" material="boxC" friction="0.6 0.05 0.05"/>
+    </body>
+    <body name="yabox5" pos="0 0 0.295">
+      <freejoint/>
+      <geom name="yabox5_g" type="box" size="0.06 0.045 0.035" mass="0.22" material="boxB" friction="0.6 0.05 0.05"/>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <position name="ax" joint="jx" kp="200" forcerange="-50 50"/>
+    <position name="ay" joint="jy" kp="200" forcerange="-50 50"/>
+    <position name="az" joint="jz" kp="150" forcerange="-40 40"/>
+    <position name="ac0" joint="claw0" kp="20" forcerange="-3 3"/>
+    <position name="ac1" joint="claw1" kp="20" forcerange="-3 3"/>
+    <position name="ac2" joint="claw2" kp="20" forcerange="-3 3"/>
+  </actuator>
+
+  <sensor>
+    <jointpos name="sx" joint="jx"/>
+    <jointpos name="sy" joint="jy"/>
+    <jointpos name="sz" joint="jz"/>
+    <jointpos name="sc0" joint="claw0"/>
+  </sensor>
+</mujoco>

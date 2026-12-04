@@ -16,7 +16,9 @@ MACHINES = {
     "bridge": ("model/bridge.xml", (0.0, 0.0), (0.0, 0.0), "box0", "drop"),
     "mae": ("model/maetoshi.xml", (0.0, -0.18), (0.0, -0.01), "box0", "xy"),
     "hook": ("model/hook.xml", (-0.125, 0.0), (0.08, 0.0), "ring", "xy"),
+    "yama": ("model/yama.xml", (0.28, 0.19), (0.0, 0.0), "yabox5", "xy"),
 }
+
 
 def trapezoid(cur, target, vel, vmax, accel, dt):
     err = target - cur
@@ -104,6 +106,8 @@ def run(headless=False, randomize_on_reset=False, machine="ufo", auto=False):
     tx, ty = pick_xy if auto else (0.0, 0.0)   # auto 模式直接瞄準取物點
     auto_fired = False
     cable_prev, cable_stall = 0.0, 0.0
+    pity_on = False
+    cam_preset = os.getenv("CRANE_CAM", "front")
 
     # viewer (鍵盤走下方 poll_keyboard 全域熱鍵, 不需視窗焦點)
     viewer = None
@@ -111,6 +115,14 @@ def run(headless=False, randomize_on_reset=False, machine="ufo", auto=False):
         try:
             import mujoco.viewer as viewer_mod
             viewer = viewer_mod.launch_passive(model, data)
+            cam = getattr(viewer, "cam", None)
+            if cam is not None:
+                preset = {"front": (-90, -20, 1.4), "side": (0, -15, 1.2), "top": (-90, -80, 1.6)}.get(cam_preset, (-90, -20, 1.4))
+                try:
+                    cam.azimuth, cam.elevation, cam.distance = preset
+                    cam.lookat = [0, 0, 0.3]
+                except Exception:
+                    pass
         except Exception as e:
             print("viewer unavailable, headless:", e)
             headless = True
@@ -175,6 +187,13 @@ def run(headless=False, randomize_on_reset=False, machine="ufo", auto=False):
 
         # 鋼索 + 爪 FSM
         grip, close_deg = fsm.grip_target()
+        # 保夾: 連敗達標後, 上升段強制最大爪力
+        pity_now = p.pity_enabled and met.consec_miss >= p.pity_after and fsm.s in (State.LIFT, State.HOLD, State.CARRY)
+        if pity_now:
+            grip = p.pity_grip
+            if not pity_on:
+                print("保夾中! grip=%.1fN (連敗%d)" % (grip, met.consec_miss))
+        pity_on = pity_now
         # 動態切爪力
         for an in ("ac0", "ac1", "ac2"):
             model.actuator(an).forcerange[:] = [-max(grip, 0.05), max(grip, 0.05)]
@@ -214,13 +233,15 @@ def run(headless=False, randomize_on_reset=False, machine="ufo", auto=False):
                 steps, fsm.s.name, cable_z, data.qpos[model.jnt_qposadr[qx]], data.qpos[model.jnt_qposadr[qy]], tx, ty, auto_fired))
         mujoco.mj_step(model, data)
         steps += 1
-        if auto and fsm.s == State.DONE:
+        if fsm.s == State.DONE:
             bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, pick_body)
             bx, by, bz = data.xpos[bid][:3]
             win = bz < 0.15 if win_mode == "drop" else math.dist((bx, by), hole) < 0.12
             met.score_try((bx, by), win)
-            print("auto: body=(%.3f, %.3f, %.3f) target=%s %s" % (bx, by, bz, hole, "WIN" if win else "miss"))
-            break
+            print("play: body=(%.3f, %.3f, %.3f) target=%s %s | %s" % (bx, by, bz, hole, "WIN" if win else "miss", met.report()))
+            if auto:
+                break
+            fsm.reset()  # 互動模式: 計分後回到 IDLE 再玩一次
         if viewer:
             viewer.sync()
             if not viewer.is_running():
@@ -236,7 +257,9 @@ if __name__ == "__main__":
     ap.add_argument("--randomize", action="store_true")
     ap.add_argument("--machine", choices=list(MACHINES), default="ufo")
     ap.add_argument("--auto", action="store_true", help="自動試玩一次並計分")
+    ap.add_argument("--cam", choices=["front", "side", "top"], default="front", help="視角預設 (側面練甩爪)")
     a = ap.parse_args()
     if a.headless and not a.auto:
         a.auto = True  # headless 預設就是驗證用自動試玩
+    os.environ["CRANE_CAM"] = a.cam
     run(headless=a.headless, randomize_on_reset=a.randomize, machine=a.machine, auto=a.auto)

@@ -28,6 +28,10 @@ class ClawParams:
     baffle_x: float = 0.15
     ramp_tilt: float = 15.0       # 度
     floor_z: float = 0.10         # 洞口高度
+    # --- 保夾機制 (台灣檯標配) ---
+    pity_enabled: bool = True
+    pity_after: int = 8           # 連續 miss 此次數後保夾
+    pity_grip: float = 4.5        # 保夾爪力 N
     # --- 爪子閉合 ---
     claw_open_deg: float = -5.0
     claw_close_deg: float = 42.0
