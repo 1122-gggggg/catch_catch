@@ -11,10 +11,11 @@ from train.metrics import Metrics
 import random
 
 MACHINES = {
-    "ufo": ("model/claw_machine.xml", (0.28, 0.19)),   # 三爪洞口台
-    "bridge": ("model/bridge.xml", (0.0, 0.0)),         # 橋渡し
-    "mae": ("model/maetoshi.xml", (0.0, -0.18)),        # 前落とし
-    "hook": ("model/hook.xml", (-0.125, 0.0)),          # フック掛銷位置
+    # (xml, 目標xy, 取物xy, 本體, 勝利判定): xy=落點半徑內, drop=掉下桿面
+    "ufo": ("model/claw_machine.xml", (0.28, 0.19), (-0.10, -0.05), "toy0", "xy"),
+    "bridge": ("model/bridge.xml", (0.0, 0.0), (0.0, 0.0), "box0", "drop"),
+    "mae": ("model/maetoshi.xml", (0.0, -0.18), (0.0, -0.01), "box0", "xy"),
+    "hook": ("model/hook.xml", (-0.125, 0.0), (0.08, 0.0), "ring", "xy"),
 }
 
 def trapezoid(cur, target, vel, vmax, accel, dt):
@@ -59,41 +60,57 @@ def randomize(p: ClawParams):
     for k, (lo, hi) in RANDOMIZE.items():
         setattr(p, k, random.uniform(lo, hi))
     return p
+def poll_keyboard():
+    """Windows 全域熱鍵狀態 (按住有效, 不需視窗焦點). 非 Windows 回傳 {}."""
+    if os.name != "nt":
+        return {}
+    try:
+        import ctypes
+        get = ctypes.windll.user32.GetAsyncKeyState
+    except Exception:
+        return {}
+    VK = {"left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
+          "space": 0x20, "e": 0x45, "r": 0x52, "q": 0x51}
+    out = {}
+    for k, v in VK.items():
+        try:
+            out[k] = bool(get(v) & 0x8000)
+        except Exception:
+            out[k] = False
+    try:
+        if get(0x41) & 0x8000: out["left"] = True
+        if get(0x44) & 0x8000: out["right"] = True
+        if get(0x57) & 0x8000: out["up"] = True
+        if get(0x53) & 0x8000: out["down"] = True
+    except Exception:
+        pass
+    return out if any(out.values()) else {}
 
-def run(headless=False, randomize_on_reset=False, machine="ufo"):
+def run(headless=False, randomize_on_reset=False, machine="ufo", auto=False):
     import mujoco
     p = ClawParams()
     if randomize_on_reset:
         randomize(p)
-    xml, hole = MACHINES[machine]
+    xml, hole, pick_xy, pick_body, win_mode = MACHINES[machine]
     model = mujoco.MjModel.from_xml_path(os.path.join(os.path.dirname(__file__), xml))
     apply_params(model, p)
     data = mujoco.MjData(model)
 
     fsm = ClawFSM(p)
     met = Metrics(hole_xy=hole)
-    keys = {"ax": 0.0, "ay": 0.0, "grab": False, "estop": False}
+    keys = {"grab": False, "estop": False}
     vx = vy = 0.0
-    tx, ty = 0.0, 0.0   # 目標位置
-    estop_vx = estop_vy = 0.0
+    rx = ry = 0.0   # 伺服參考點 (持久, 非每步重抓 qpos, 否則權威只剩 ~0.1N)
+    tx, ty = pick_xy if auto else (0.0, 0.0)   # auto 模式直接瞄準取物點
+    auto_fired = False
+    cable_prev, cable_stall = 0.0, 0.0
 
-    # viewer / keyboard
+    # viewer (鍵盤走下方 poll_keyboard 全域熱鍵, 不需視窗焦點)
     viewer = None
     if not headless:
         try:
             import mujoco.viewer as viewer_mod
             viewer = viewer_mod.launch_passive(model, data)
-            def on_key(key, scancode, act):
-                import glfw
-                if act not in (glfw.PRESS, glfw.REPEAT):
-                    return
-                if key == glfw.KEY_SPACE: keys["grab"] = True
-                if key == glfw.KEY_E:
-                    keys["estop"] = True
-                if key == glfw.KEY_R:
-                    mujoco.mj_resetData(model, data)
-                    fsm.reset()
-            # 簡易鍵盤輪詢另外用 stick fallback
         except Exception as e:
             print("viewer unavailable, headless:", e)
             headless = True
@@ -107,9 +124,6 @@ def run(headless=False, randomize_on_reset=False, machine="ufo"):
         stick = None
 
     dt = model.opt.timestep
-    sim_t = 0.0
-    # 自動演示目標: 來回移動天車
-    demo_t = 0.0
     jx = model.joint("jx"); jy = model.joint("jy"); jz = model.joint("jz")
     qx = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "jx")
     qy = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "jy")
@@ -117,7 +131,7 @@ def run(headless=False, randomize_on_reset=False, machine="ufo"):
 
     print("params: weak=%.1fN strong=%.1fN mu=%.2f swing_d=%.3f" % (
         p.grip_weak, p.grip_strong, p.claw_friction, p.swing_damping))
-    print("keys: Space=下爪 E=急停 (viewer)")
+    print("keys: 方向鍵/WASD 移動 Space 下爪 E 急停 R 重置 Q 離開")
     steps = 0
     while True:
         if stick:
@@ -127,18 +141,37 @@ def run(headless=False, randomize_on_reset=False, machine="ufo"):
                 ty = max(-0.22, min(0.22, ty + ay * p.gantry_vel * dt * 4))
             if grab: keys["grab"] = True
             if estop: keys["estop"] = True
+        # 鍵盤全域熱鍵 (Windows): 按住移動, 不需視窗焦點
+        kb = poll_keyboard()
+        if kb:
+            st = p.gantry_vel * dt * 4
+            if kb.get("left"): tx -= st
+            if kb.get("right"): tx += st
+            if kb.get("up"): ty += st
+            if kb.get("down"): ty -= st
+            tx = max(-0.32, min(0.32, tx))
+            ty = max(-0.22, min(0.22, ty))
+            if kb.get("space"): keys["grab"] = True
+            if kb.get("e"): keys["estop"] = True
+            if kb.get("q"): break
+            if kb.get("r"):
+                mujoco.mj_resetData(model, data)
+                fsm.reset()
+                tx, ty = 0.0, 0.0
+                rx, ry = 0.0, 0.0
+                vx = vy = 0.0
         # 急停: 瞬間把目標拉回 + 高減速 (激發甩爪)
         accel = p.estop_decel if keys["estop"] else p.gantry_accel
         if keys["estop"]:
-            tx, ty = data.qpos[model.jnt_qposadr[qx]], data.qpos[model.jnt_qposadr[qy]]
+            tx = rx = data.qpos[model.jnt_qposadr[qx]]
+            ty = ry = data.qpos[model.jnt_qposadr[qy]]
             vx = vy = 0.0
             keys["estop"] = False
 
-        cx, vx = trapezoid(data.qpos[model.jnt_qposadr[qx]], tx, vx, p.gantry_vel, accel, dt)
-        cy, vy = trapezoid(data.qpos[model.jnt_qposadr[qy]], ty, vy, p.gantry_vel, accel, dt)
-        data.ctrl[model.actuator("ax").id].clip(0, 0) if False else None
-        data.ctrl[0] = cx
-        data.ctrl[1] = cy
+        rx, vx = trapezoid(rx, tx, vx, p.gantry_vel, accel, dt)
+        ry, vy = trapezoid(ry, ty, vy, p.gantry_vel, accel, dt)
+        data.ctrl[0] = rx
+        data.ctrl[1] = ry
 
         # 鋼索 + 爪 FSM
         grip, close_deg = fsm.grip_target()
@@ -153,21 +186,46 @@ def run(headless=False, randomize_on_reset=False, machine="ufo"):
         # 簡化: DESCEND 時下放, 其他時收回
         if fsm.s == State.DESCEND:
             data.ctrl[2] = min(p.cable_max, cable_z + p.cable_speed * dt * 10)
+            # 頂到娃娃下不去 = 已接觸: 卡住 0.5s 或超時 5s 直接抓取
+            if cable_z > 0.03 and abs(cable_z - cable_prev) < 5e-5:
+                cable_stall += dt
+            else:
+                cable_stall = 0.0
+            if cable_stall > 0.5 or fsm.t > 5.0:
+                fsm.to_grab()
+                cable_stall = 0.0
         elif fsm.s in (State.LIFT, State.HOLD, State.CARRY):
             data.ctrl[2] = max(0.0, cable_z - p.cable_speed * dt * 10)
+            if fsm.s == State.LIFT and fsm.t > 4.0:
+                fsm.to_hold()  # 卡住 (盒子楔在桿上) 就接受半吊繼續流程
 
+        # 自動試玩: 到達取物點後自動下爪
+        if auto and not auto_fired and fsm.s == State.IDLE:
+            if abs(data.qpos[model.jnt_qposadr[qx]] - tx) < 0.035 and abs(data.qpos[model.jnt_qposadr[qy]] - ty) < 0.035:
+                keys["grab"] = True
+                auto_fired = True
         released = fsm.step(dt, cable_z, at_top=at_top,
                             at_target=True, btn_grab=keys["grab"])
         keys["grab"] = False
+        cable_prev = cable_z
 
+        if os.getenv("CRANE_DEBUG") and steps % 500 == 0:
+            print("dbg steps=%d fsm=%s cable=%.3f q=(%.3f,%.3f) t=(%.3f,%.3f) fired=%s" % (
+                steps, fsm.s.name, cable_z, data.qpos[model.jnt_qposadr[qx]], data.qpos[model.jnt_qposadr[qy]], tx, ty, auto_fired))
         mujoco.mj_step(model, data)
-        sim_t += dt
         steps += 1
+        if auto and fsm.s == State.DONE:
+            bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, pick_body)
+            bx, by, bz = data.xpos[bid][:3]
+            win = bz < 0.15 if win_mode == "drop" else math.dist((bx, by), hole) < 0.12
+            met.score_try((bx, by), win)
+            print("auto: body=(%.3f, %.3f, %.3f) target=%s %s" % (bx, by, bz, hole, "WIN" if win else "miss"))
+            break
         if viewer:
             viewer.sync()
             if not viewer.is_running():
                 break
-        elif steps > 2000:
+        elif steps > 8000:
             break
         time.sleep(0) if headless else None
     print(met.report() if met.tries else "demo done (headless %d steps)" % steps)
@@ -177,5 +235,8 @@ if __name__ == "__main__":
     ap.add_argument("--headless", action="store_true")
     ap.add_argument("--randomize", action="store_true")
     ap.add_argument("--machine", choices=list(MACHINES), default="ufo")
+    ap.add_argument("--auto", action="store_true", help="自動試玩一次並計分")
     a = ap.parse_args()
-    run(headless=a.headless, randomize_on_reset=a.randomize, machine=a.machine)
+    if a.headless and not a.auto:
+        a.auto = True  # headless 預設就是驗證用自動試玩
+    run(headless=a.headless, randomize_on_reset=a.randomize, machine=a.machine, auto=a.auto)

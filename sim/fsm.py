@@ -62,6 +62,16 @@ class ClawFSM:
                 return True
         return False
 
+    def to_grab(self):
+        """鋼索被娃娃頂住時由外部強制轉抓取."""
+        if self.s == State.DESCEND:
+            self._go(State.GRAB)
+
+    def to_hold(self):
+        """上升卡住時由外部強制進入保持 (接受半吊現實)."""
+        if self.s == State.LIFT:
+            self._go(State.HOLD)
+
     def _go(self, ns):
         self.s = ns
         self.t = 0.0
