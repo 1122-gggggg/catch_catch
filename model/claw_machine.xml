@@ -128,11 +128,11 @@
       <geom name="baffle_trim_y" type="box" size="0.116 0.005 0.0035" pos="-0.265 -0.110 0.3050"
             rgba="1.0 0.65 0.12 1.00" contype="0" conaffinity="0"/>
 
-      <!-- 洞口彈力繩 / 門檻橫桿 (跨過洞口中段, 撞擊回彈模擬實機彈跳線; 可即時開關) -->
+      <!-- 洞口彈力繩 / 門檻橫桿 (固定編譯為可碰撞, 關閉時移至地底隱藏以避免 MuJoCo 4.x BVH 重編報錯) -->
       <geom name="chute_cord" type="capsule" size="0.0055 0.112" pos="-0.265 -0.185 -0.5000"
             euler="0 90 0" rgba="1.0 0.22 0.62 0.00"
             friction="0.70 0.05 0.02" solref="-3200 -42" solimp="0.9 0.95 0.004"
-            contype="0" conaffinity="0"/>
+            contype="1" conaffinity="3"/>
     </body>
     <body name="plush_bear" pos="0.060 -0.020 0.285" euler="0 0 12.0">
       <freejoint name="plush_bear_j"/>

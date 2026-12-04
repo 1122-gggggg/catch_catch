@@ -83,11 +83,17 @@ def test_defense_mechanisms() -> None:
     dyaw = abs(math.degrees(yaw1 - yaw0))
     assert dyaw > 2.0, f"Claw spin did not rotate claw_yaw: {dyaw:.2f} deg"
 
-    # 關閉彈力繩應立即取消碰撞
+    # 關閉彈力繩應立即移至地底隱藏，再由 standard (關) 即時切到 anti_whip/hell (開) 絕不報錯
     sim.params.chute_cord = False
     sim.apply_live_params()
-    assert sim.model.geom_contype[cord_gid] == 0
-    print(f"[PASS] 11. Chute cord + inward toss + claw spin ({dyaw:.1f} deg) verified!")
+    assert sim.model.geom_pos[cord_gid][2] < 0.0 and sim.model.geom_rgba[cord_gid][3] == 0.0
+
+    sim_toggle = ClawSim(machine="ufo", preset="standard", seed=7)
+    for pname in ("anti_whip", "hell", "kind", "whip", "standard"):
+        apply_preset(sim_toggle.params, pname)
+        sim_toggle.apply_live_params()
+        sim_toggle.step()
+    print(f"[PASS] 11. Chute cord live toggle + inward toss + claw spin ({dyaw:.1f} deg) verified!")
 
 
 def test_consumer_features() -> None:

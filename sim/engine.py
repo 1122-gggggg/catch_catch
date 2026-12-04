@@ -237,19 +237,15 @@ class ClawSim:
         # 2b. 鋼索自然轉爪阻尼 (claw_spin=0 時鎖穩不轉, >0 時隨鋼索捲動自然旋轉)
         self.model.dof_damping[self.yaw_dadr] = 0.85 if p.claw_spin <= 0.01 else 0.010
 
-        # 2c. 洞口彈力繩 / 門檻橫桿 (跨過洞口中段, 撞到會彈回!)
+        # 2c. 洞口彈力繩 / 門檻橫桿 (保持 contype/conaffinity 不變, 關閉時移至地底 -0.50m 並隱形)
         cord_gid = self._gid("chute_cord")
         if cord_gid >= 0:
             if p.chute_cord:
                 ch = max(0.01, min(0.15, float(p.chute_cord_height)))
                 self.model.geom_pos[cord_gid][2] = 0.24 + ch
-                self.model.geom_contype[cord_gid] = 1
-                self.model.geom_conaffinity[cord_gid] = 3
                 self.model.geom_rgba[cord_gid][3] = 0.96
             else:
                 self.model.geom_pos[cord_gid][2] = -0.50
-                self.model.geom_contype[cord_gid] = 0
-                self.model.geom_conaffinity[cord_gid] = 0
                 self.model.geom_rgba[cord_gid][3] = 0.0
 
         # 3. 台面 / 桿面摩擦

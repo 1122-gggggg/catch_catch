@@ -245,11 +245,11 @@ def _taiwan_chute_deck_xml(p: ClawParams) -> str:
       <geom name="baffle_trim_y" type="box" size="0.116 0.005 0.0035" pos="-0.265 -0.110 {0.24 + bh:.4f}"
             rgba="1.0 0.65 0.12 {b_alpha:.2f}" contype="0" conaffinity="0"/>
 
-      <!-- 洞口彈力繩 / 門檻橫桿 (跨過洞口中段, 撞擊回彈模擬實機彈跳線; 可即時開關) -->
+      <!-- 洞口彈力繩 / 門檻橫桿 (固定編譯為可碰撞, 關閉時移至地底隱藏以避免 MuJoCo 4.x BVH 重編報錯) -->
       <geom name="chute_cord" type="capsule" size="0.0055 0.112" pos="-0.265 -0.185 {0.24 + p.chute_cord_height if p.chute_cord else -0.50:.4f}"
             euler="0 90 0" rgba="1.0 0.22 0.62 {0.96 if p.chute_cord else 0.0:.2f}"
             friction="0.70 0.05 0.02" solref="-3200 -42" solimp="0.9 0.95 0.004"
-            contype="{1 if p.chute_cord else 0}" conaffinity="{3 if p.chute_cord else 0}"/>
+            contype="1" conaffinity="3"/>
     </body>"""
 
 
