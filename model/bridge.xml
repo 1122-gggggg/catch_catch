@@ -1,92 +1,200 @@
-<mujoco model="bridge">
-  <!-- 橋渡し練台: 箱壓在兩根橫桿上, 用爪把一端推進縫裡 -->
+<mujoco model="catch_catch_bridge">
+  <!-- 真實夾娃娃機物理模擬器: 日本 UFO 雙爪橋渡し (Bridge) -->
   <compiler angle="degree" autolimits="true"/>
-  <option timestep="0.002" gravity="0 0 -9.81" iterations="100" solver="Newton">
+  <option timestep="0.002" gravity="0 0 -9.81" iterations="80" solver="Newton" impratio="4">
     <flag contact="enable"/>
   </option>
+
+  <visual>
+    <global offwidth="1280" offheight="720"/>
+    <quality shadowsize="2048"/>
+    <headlight diffuse="0.55 0.55 0.58" ambient="0.32 0.32 0.36" specular="0.3 0.3 0.3"/>
+    <rgba haze="0.10 0.12 0.16 1"/>
+  </visual>
+
   <default>
-    <geom contype="1" conaffinity="1" condim="3" friction="0.9 0.05 0.05"
-          solref="-20000 -300" solimp="0.9 0.95 0.001"/>
-    <joint damping="0.5" armature="0.01"/>
+    <geom contype="1" conaffinity="3" condim="4" friction="0.65 0.04 0.02"
+          solref="-5000 -180" solimp="0.9 0.95 0.005"/>
+    <joint damping="0.05" armature="0.001"/>
   </default>
 
   <asset>
-    <material name="glass" rgba="0.6 0.8 1 0.25"/>
-    <material name="metal" rgba="0.4 0.4 0.45 1"/>
-    <material name="clawmat" rgba="0.9 0.3 0.2 1"/>
-    <material name="boxmat" rgba="0.95 0.75 0.3 1"/>
+    <texture name="grid_tex" type="2d" builtin="checker" width="512" height="512"
+             rgb1="0.20 0.22 0.26" rgb2="0.25 0.27 0.32" mark="edge" markrgb="0.33 0.36 0.42"/>
+    <texture name="wood_tex" type="2d" builtin="flat" width="64" height="64" rgb1="0.88 0.72 0.42"/>
+    <texture name="sky_tex" type="skybox" builtin="gradient" width="256" height="256"
+             rgb1="0.14 0.17 0.24" rgb2="0.05 0.06 0.09"/>
+
+    <material name="playfield_mat" texture="grid_tex" texrepeat="6 5" reflectance="0.08"/>
+    <material name="cabinet_dark" rgba="0.12 0.13 0.17 1" specular="0.3" shininess="0.3"/>
+    <material name="cabinet_accent" rgba="0.88 0.22 0.26 1" specular="0.4" shininess="0.4"/>
+    <material name="frame_alu" rgba="0.72 0.75 0.80 1" specular="0.8" shininess="0.7"/>
+    <material name="chrome" rgba="0.82 0.85 0.89 1" specular="0.9" shininess="0.85"/>
+    <material name="led_bar" rgba="1.0 0.97 0.88 1" emission="0.9"/>
+    <material name="glass_front" rgba="0.85 0.94 1.0 0.05"/>
+    <material name="glass_side" rgba="0.78 0.90 1.0 0.11"/>
+    <material name="glass_back" rgba="0.14 0.18 0.26 0.85"/>
+    <material name="baffle_acrylic" rgba="0.55 0.88 1.0 0.32"/>
+    <material name="baffle_trim" rgba="1.0 0.65 0.12 0.95"/>
+    <material name="chute_dark" rgba="0.07 0.08 0.10 1"/>
+    <material name="sensor_glow" rgba="0.15 0.95 0.45 0.85" emission="0.7"/>
+    <material name="gantry_body" rgba="0.18 0.20 0.26 1" specular="0.5"/>
+    <material name="gantry_yellow" rgba="0.96 0.76 0.15 1"/>
+    <material name="tipmat" rgba="0.95 0.24 0.18 1" specular="0.2" shininess="0.2"/>
+    <material name="bar_silicone" rgba="0.92 0.42 0.18 1" specular="0.15"/>
+    <material name="shelf_acrylic" rgba="0.82 0.92 1.0 0.45"/>
+
+    <!-- 商品材質 -->
+    <material name="plush_bear" rgba="0.78 0.52 0.32 1" specular="0.05"/>
+    <material name="plush_belly" rgba="0.95 0.85 0.72 1" specular="0.05"/>
+    <material name="plush_pink" rgba="0.96 0.62 0.74 1" specular="0.05"/>
+    <material name="plush_white" rgba="0.97 0.96 0.95 1" specular="0.05"/>
+    <material name="box_blue" rgba="0.22 0.56 0.90 1" specular="0.25"/>
+    <material name="box_gold" rgba="0.94 0.72 0.22 1" specular="0.25"/>
+    <material name="box_coral" rgba="0.92 0.36 0.34 1" specular="0.25"/>
+    <material name="box_mint" rgba="0.28 0.78 0.58 1" specular="0.25"/>
+    <material name="box_purple" rgba="0.62 0.42 0.88 1" specular="0.25"/>
+    <material name="box_stripe" rgba="0.98 0.98 0.96 1"/>
+    <material name="ring_gold" rgba="0.96 0.80 0.22 1" specular="0.8" shininess="0.6"/>
   </asset>
 
   <worldbody>
-    <light directional="true" pos="0 0 3" dir="0 0 -1"/>
-    <geom name="floor" type="plane" size="2 2 0.1" material="metal" contype="0" conaffinity="0"/>
+    <light directional="true" pos="0 -0.6 2.2" dir="0 0.2 -1" diffuse="0.78 0.78 0.80" specular="0.35 0.35 0.35" castshadow="true"/>
+    <light directional="true" pos="0.8 0.4 1.6" dir="-0.5 -0.2 -1" diffuse="0.35 0.38 0.44" castshadow="false"/>
+    <geom name="room_floor" type="plane" size="4 4 0.1" pos="0 0 0" rgba="0.08 0.09 0.12 1" contype="0" conaffinity="0"/>
 
-    <body name="cabinet" pos="0 0 0">
-      <!-- 兩根橋桿 (間距可調: 改 pos y) -->
-      <geom name="bar0" type="box" size="0.32 0.012 0.012" pos="0 0.07 0.22" friction="0.5 0.05 0.05"/>
-      <geom name="bar1" type="box" size="0.32 0.012 0.012" pos="0 -0.07 0.22" friction="0.5 0.05 0.05"/>
-      <!-- 接住掉落箱子的底盤 -->
-      <geom name="catch_floor" type="box" size="0.40 0.30 0.02" pos="0 0 0.02"/>
-      <geom name="glass_f" type="box" size="0.40 0.005 0.35" pos="0 -0.30 0.45" material="glass" contype="0" conaffinity="0"/>
-      <geom name="glass_b" type="box" size="0.40 0.005 0.35" pos="0 0.30 0.45" material="glass" contype="0" conaffinity="0"/>
-      <geom name="glass_l" type="box" size="0.005 0.30 0.35" pos="-0.40 0 0.45" material="glass" contype="0" conaffinity="0"/>
-      <geom name="glass_r" type="box" size="0.005 0.30 0.35" pos="0.40 0 0.45" material="glass" contype="0" conaffinity="0"/>
-      <geom name="top_frame" type="box" size="0.40 0.30 0.02" pos="0 0 0.82" material="metal" contype="0" conaffinity="0"/>
+    <!-- 機台外框與玻璃 (真實碰撞 contype=1 conaffinity=3) -->
+    <body name="cabinet_shell" pos="0 0 0">
+      <!-- 四角鋁擠柱 -->
+      <geom name="post_fl" type="box" size="0.015 0.015 0.46" pos="-0.395 -0.355 0.46" material="frame_alu" contype="0" conaffinity="0"/>
+      <geom name="post_fr" type="box" size="0.015 0.015 0.46" pos="0.395 -0.355 0.46" material="frame_alu" contype="0" conaffinity="0"/>
+      <geom name="post_bl" type="box" size="0.015 0.015 0.46" pos="-0.395 0.355 0.46" material="frame_alu" contype="0" conaffinity="0"/>
+      <geom name="post_br" type="box" size="0.015 0.015 0.46" pos="0.395 0.355 0.46" material="frame_alu" contype="0" conaffinity="0"/>
+
+      <!-- 頂框與內部 LED 燈條 -->
+      <geom name="top_beam_f" type="box" size="0.41 0.02 0.025" pos="0 -0.355 0.91" material="cabinet_accent" contype="0" conaffinity="0"/>
+      <geom name="top_beam_b" type="box" size="0.41 0.02 0.025" pos="0 0.355 0.91" material="cabinet_dark" contype="0" conaffinity="0"/>
+      <geom name="top_beam_l" type="box" size="0.02 0.37 0.025" pos="-0.395 0 0.91" material="cabinet_dark" contype="0" conaffinity="0"/>
+      <geom name="top_beam_r" type="box" size="0.02 0.37 0.025" pos="0.395 0 0.91" material="cabinet_dark" contype="0" conaffinity="0"/>
+      <geom name="led_strip_f" type="box" size="0.36 0.008 0.005" pos="0 -0.32 0.895" material="led_bar" contype="0" conaffinity="0"/>
+      <geom name="led_strip_b" type="box" size="0.36 0.008 0.005" pos="0 0.32 0.895" material="led_bar" contype="0" conaffinity="0"/>
+
+      <!-- 固定側向天車 X 導軌 -->
+      <geom name="fixed_rail_f" type="cylinder" fromto="-0.37 -0.32 0.855 0.37 -0.32 0.855" size="0.007" material="chrome" contype="0" conaffinity="0"/>
+      <geom name="fixed_rail_b" type="cylinder" fromto="-0.37 0.32 0.855 0.37 0.32 0.855" size="0.007" material="chrome" contype="0" conaffinity="0"/>
+
+      <!-- 底座圍板 (左前角預留洞口取物視窗) -->
+      <geom name="base_right" type="box" size="0.265 0.34 0.11" pos="0.115 0 0.11" material="cabinet_dark" contype="0" conaffinity="0"/>
+      <geom name="base_back_l" type="box" size="0.115 0.225 0.11" pos="-0.265 0.115 0.11" material="cabinet_dark" contype="0" conaffinity="0"/>
+      <geom name="base_bottom" type="box" size="0.40 0.35 0.015" pos="0 0 0.015" material="cabinet_dark" contype="1" conaffinity="3"/>
+
+      <!-- 四面實體碰撞玻璃 (低摩擦, 確保獎品不會穿牆飛出) -->
+      <geom name="glass_f" type="box" size="0.38 0.005 0.44" pos="0 -0.345 0.45" material="glass_front" friction="0.15 0.01 0.01" contype="1" conaffinity="3"/>
+      <geom name="glass_b" type="box" size="0.38 0.005 0.44" pos="0 0.345 0.45" material="glass_back" friction="0.15 0.01 0.01" contype="1" conaffinity="3"/>
+      <geom name="glass_l" type="box" size="0.005 0.34 0.44" pos="-0.385 0 0.45" material="glass_side" friction="0.15 0.01 0.01" contype="1" conaffinity="3"/>
+      <geom name="glass_r" type="box" size="0.005 0.34 0.44" pos="0.385 0 0.45" material="glass_side" friction="0.15 0.01 0.01" contype="1" conaffinity="3"/>
     </body>
 
-    <body name="gantry_x" pos="0 0 0.78">
-      <joint name="jx" type="slide" axis="1 0 0" range="-0.32 0.32" damping="2.0"/>
-      <geom name="rail_x" type="box" size="0.36 0.03 0.02" material="metal" contype="0" conaffinity="0"/>
+    <!-- 日本橋渡し (Bridge): 雙平行矽膠桿 + 下方緩衝接箱底盤 -->
+    <body name="bridge_stage" pos="0 0 0">
+      <geom name="bar0" type="capsule" fromto="-0.30 0.0770 0.28 0.30 0.0770 0.28" size="0.011"
+            material="bar_silicone" friction="0.550 0.05 0.02" contype="1" conaffinity="3"/>
+      <geom name="bar1" type="capsule" fromto="-0.30 -0.0770 0.28 0.30 -0.0770 0.28" size="0.011"
+            material="bar_silicone" friction="0.550 0.05 0.02" contype="1" conaffinity="3"/>
+      <!-- 支撐立柱 -->
+      <geom name="bar_post0" type="cylinder" size="0.010 0.13" pos="-0.31 0.0770 0.15" material="frame_alu" contype="0" conaffinity="0"/>
+      <geom name="bar_post1" type="cylinder" size="0.010 0.13" pos="0.31 0.0770 0.15" material="frame_alu" contype="0" conaffinity="0"/>
+      <geom name="bar_post2" type="cylinder" size="0.010 0.13" pos="-0.31 -0.0770 0.15" material="frame_alu" contype="0" conaffinity="0"/>
+      <geom name="bar_post3" type="cylinder" size="0.010 0.13" pos="0.31 -0.0770 0.15" material="frame_alu" contype="0" conaffinity="0"/>
+      <!-- 下方出貨區感應燈條 -->
+      <geom name="drop_zone_pad" type="box" size="0.35 0.28 0.01" pos="0 0 0.04"
+            material="playfield_mat" friction="0.5 0.04 0.02" contype="1" conaffinity="3"/>
+      <geom name="drop_glow_l" type="box" size="0.28 0.004 0.004" pos="0 -0.14 0.15" material="sensor_glow" contype="0" conaffinity="0"/>
+      <geom name="drop_glow_r" type="box" size="0.28 0.004 0.004" pos="0 0.14 0.15" material="sensor_glow" contype="0" conaffinity="0"/>
+    </body>
+    <body name="bridge_box" pos="0.000 0.000 0.320" euler="0 0 0.0">
+      <freejoint name="bridge_box_j"/>
+      <inertial pos="0.0000 0.0090 0.0000" mass="0.2400" diaginertia="0.000575 0.000247 0.000696"/>
+      <geom name="bridge_box_g" type="box" size="0.0480 0.0800 0.0280"
+            material="box_gold" friction="0.580 0.04 0.02"
+            solref="-6000 -200" solimp="0.9 0.95 0.004" contype="1" conaffinity="3"/>
+      <geom name="bridge_box_top_band" type="box" size="0.0442 0.0176 0.001" pos="0 0 0.0285"
+            material="box_stripe" contype="0" conaffinity="0"/>
+      <geom name="bridge_box_front_badge" type="box" size="0.0264 0.001 0.0126" pos="0 -0.0805 0"
+            material="box_stripe" contype="0" conaffinity="0"/>
+    </body>
+
+    <!-- 天車系統: X 橫梁 -> Y 滑車 -> 真實低阻尼甩爪擺錘 -> 伸縮鋼索 -> 爪座 -->
+    <body name="gantry_x" pos="0 0 0.855">
+      <joint name="jx" type="slide" axis="1 0 0" range="-0.30 0.30" damping="4.0" armature="0.05"/>
+      <geom name="rail_y_l" type="cylinder" fromto="-0.022 -0.32 0 -0.022 0.32 0" size="0.006" material="chrome" contype="0" conaffinity="0"/>
+      <geom name="rail_y_r" type="cylinder" fromto="0.022 -0.32 0 0.022 0.32 0" size="0.006" material="chrome" contype="0" conaffinity="0"/>
+      <geom name="bridge_end_f" type="box" size="0.034 0.014 0.014" pos="0 -0.32 0" material="gantry_body" contype="0" conaffinity="0"/>
+      <geom name="bridge_end_b" type="box" size="0.034 0.014 0.014" pos="0 0.32 0" material="gantry_body" contype="0" conaffinity="0"/>
+
       <body name="carriage" pos="0 0 0">
-        <joint name="jy" type="slide" axis="0 1 0" range="-0.22 0.22" damping="2.0"/>
-        <geom name="rail_y" type="box" size="0.03 0.26 0.02" material="metal" contype="0" conaffinity="0"/>
-        <body name="swing" pos="0 0 -0.01">
-          <joint name="swing_x" type="hinge" axis="1 0 0" range="-30 30" damping="0.05"/>
-          <joint name="swing_y" type="hinge" axis="0 1 0" range="-30 30" damping="0.05"/>
-          <geom name="pulley" type="cylinder" size="0.015 0.01" material="metal" contype="0" conaffinity="0"/>
-          <body name="cable" pos="0 0 0">
-            <joint name="jz" type="slide" axis="0 0 -1" range="0 0.55" damping="1.0"/>
-            <geom name="rope" type="cylinder" size="0.003 0.28" pos="0 0 -0.28" contype="0" conaffinity="0" material="metal"/>
-            <body name="claw_hub" pos="0 0 -0.56">
-              <geom name="hub" type="cylinder" size="0.025 0.015" material="clawmat"/>
-              <body name="finger0" pos="0.022 0 -0.01">
-                <joint name="claw0" type="hinge" axis="0 1 0" range="-10 50" damping="0.02"/>
-                <geom name="tip0" type="capsule" fromto="0 0 0 0.018 0 -0.07" size="0.008" material="clawmat" friction="1.0 0.05 0.05"/>
+        <joint name="jy" type="slide" axis="0 1 0" range="-0.26 0.26" damping="4.0" armature="0.05"/>
+        <geom name="carriage_box" type="box" size="0.044 0.044 0.022" pos="0 0 -0.005" mass="0.35" material="gantry_body" contype="0" conaffinity="0"/>
+        <geom name="carriage_trim" type="box" size="0.045 0.012 0.006" pos="0 -0.038 -0.005" material="gantry_yellow" contype="0" conaffinity="0"/>
+        <site name="pulley_site" pos="0 0 -0.027" size="0.004" rgba="0.8 0.8 0.8 0"/>
+
+        <!-- 甩爪單擺節點 (低 armature 確保真實擺動慣量與週期) -->
+        <body name="swing" pos="0 0 -0.027">
+          <joint name="swing_x" type="hinge" axis="1 0 0" range="-42 42" damping="0.01500" armature="0.0001"/>
+          <joint name="swing_y" type="hinge" axis="0 1 0" range="-42 42" damping="0.01500" armature="0.0001"/>
+          <geom name="pulley_vis" type="cylinder" size="0.012 0.006" mass="0.005" material="chrome" contype="0" conaffinity="0"/>
+
+          <!-- 伸縮鋼索滑塊 (待機 jz=0 時爪座在 z=0.688, 爪尖離地 29cm) -->
+          <body name="claw_hub" pos="0 0 -0.14">
+            <joint name="jz" type="slide" axis="0 0 -1" range="0 0.56" damping="2.5" armature="0.005"/>
+            <site name="hub_top_site" pos="0 0 0.028" size="0.004" rgba="0.8 0.8 0.8 0"/>
+            <site name="claw_tip_ref" pos="0 0 -0.145" size="0.004" rgba="1 0 0 0"/>
+            <geom name="hub_coil" type="cylinder" size="0.024 0.026" mass="0.16" material="chrome" contype="2" conaffinity="1"/>
+            <geom name="hub_cap" type="cylinder" size="0.027 0.006" pos="0 0 0.022" mass="0.01" material="cabinet_accent" contype="0" conaffinity="0"/>
+            <geom name="hub_spider" type="cylinder" size="0.029 0.007" pos="0 0 -0.022" mass="0.02" material="gantry_body" contype="2" conaffinity="1"/>
+              <body name="finger_mount_0" pos="0 0 -0.024" euler="0 0 0">
+                <body name="finger0" pos="0.026 0 0">
+                  <joint name="claw0" type="hinge" axis="0 1 0" range="-35 28" damping="0.012" armature="0.0005"/>
+                  <geom name="arm_u0" type="capsule" fromto="0 0 0 0.058 0 -0.048" size="0.0045" mass="0.018"
+                        material="chrome" contype="2" conaffinity="1"/>
+                  <geom name="arm_l0" type="capsule" fromto="0.058 0 -0.048 0.036 0 -0.118" size="0.0045" mass="0.018"
+                        material="chrome" contype="2" conaffinity="1"/>
+                  <geom name="tip0" type="capsule" fromto="0.036 0 -0.118 0.008 0 -0.126" size="0.0062" mass="0.010"
+                        material="tipmat" friction="0.650 0.05 0.02" solref="-5000 -180" solimp="0.9 0.95 0.004"
+                        contype="2" conaffinity="1"/>
+                </body>
               </body>
-              <body name="finger1" pos="-0.011 0.019 -0.01">
-                <joint name="claw1" type="hinge" axis="1 0 0" range="-10 50" damping="0.02"/>
-                <geom name="tip1" type="capsule" fromto="0 0 0 -0.009 -0.016 -0.07" size="0.008" material="clawmat" friction="1.0 0.05 0.05"/>
+              <body name="finger_mount_1" pos="0 0 -0.024" euler="0 0 180">
+                <body name="finger1" pos="0.026 0 0">
+                  <joint name="claw1" type="hinge" axis="0 1 0" range="-35 28" damping="0.012" armature="0.0005"/>
+                  <geom name="arm_u1" type="capsule" fromto="0 0 0 0.058 0 -0.048" size="0.0045" mass="0.018"
+                        material="chrome" contype="2" conaffinity="1"/>
+                  <geom name="arm_l1" type="capsule" fromto="0.058 0 -0.048 0.036 0 -0.118" size="0.0045" mass="0.018"
+                        material="chrome" contype="2" conaffinity="1"/>
+                  <geom name="tip1" type="capsule" fromto="0.036 0 -0.118 0.008 0 -0.126" size="0.0062" mass="0.010"
+                        material="tipmat" friction="0.650 0.05 0.02" solref="-5000 -180" solimp="0.9 0.95 0.004"
+                        contype="2" conaffinity="1"/>
+                </body>
               </body>
-              <body name="finger2" pos="-0.011 -0.019 -0.01">
-                <joint name="claw2" type="hinge" axis="-1 0 0" range="-10 50" damping="0.02"/>
-                <geom name="tip2" type="capsule" fromto="0 0 0 -0.009 0.016 -0.07" size="0.008" material="clawmat" friction="1.0 0.05 0.05"/>
-              </body>
-            </body>
           </body>
         </body>
       </body>
     </body>
-
-    <!-- 景品箱: 橫跨兩桿 -->
-    <body name="box0" pos="0 0 0.27">
-      <freejoint/>
-      <geom name="box0_g" type="box" size="0.07 0.09 0.035" mass="0.25" material="boxmat" friction="0.6 0.05 0.05"/>
-    </body>
   </worldbody>
 
-  <actuator>
-    <position name="ax" joint="jx" kp="200" forcerange="-50 50"/>
-    <position name="ay" joint="jy" kp="200" forcerange="-50 50"/>
-    <position name="az" joint="jz" kp="150" forcerange="-40 40"/>
-    <position name="ac0" joint="claw0" kp="20" forcerange="-3 3"/>
-    <position name="ac1" joint="claw1" kp="20" forcerange="-3 3"/>
-    <position name="ac2" joint="claw2" kp="20" forcerange="-3 3"/>
-  </actuator>
+  <!-- 動態可視鋼索: 自動連接滑車輪與爪座頂端 -->
+  <tendon>
+    <spatial name="steel_cable" width="0.0024" rgba="0.82 0.85 0.90 1">
+      <site site="pulley_site"/>
+      <site site="hub_top_site"/>
+    </spatial>
+  </tendon>
 
-  <sensor>
-    <jointpos name="sx" joint="jx"/>
-    <jointpos name="sy" joint="jy"/>
-    <jointpos name="sz" joint="jz"/>
-    <jointpos name="sc0" joint="claw0"/>
-  </sensor>
+  <actuator>
+    <position name="ax" joint="jx" kp="360" kv="28" forcerange="-80 80"/>
+    <position name="ay" joint="jy" kp="360" kv="28" forcerange="-80 80"/>
+    <position name="az" joint="jz" kp="450" kv="24" forcerange="-45 45"/>
+    <position name="ac0" joint="claw0" kp="12.0" kv="0.18" forcerange="-0.4680 0.4680"/>
+    <position name="ac1" joint="claw1" kp="12.0" kv="0.18" forcerange="-0.4680 0.4680"/>
+  </actuator>
 </mujoco>
