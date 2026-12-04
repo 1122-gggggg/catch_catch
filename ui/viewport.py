@@ -150,6 +150,13 @@ class ClawViewport:
             self._btn_middle = pressed
         self._last_x, self._last_y = glfw.get_cursor_pos(window)
 
+    def _move_camera(self, action: int, reldx: float, reldy: float) -> None:
+        """相容 MuJoCo 4.x (5參數) 與 MuJoCo 3.x (6參數) 之 mjv_moveCamera."""
+        try:
+            mujoco.mjv_moveCamera(self.model, action, reldx, reldy, self.cam)
+        except TypeError:
+            mujoco.mjv_moveCamera(self.model, action, reldx, reldy, self.scn, self.cam)
+
     def _on_cursor_pos(self, window, xpos, ypos) -> None:
         dx = xpos - self._last_x
         dy = ypos - self._last_y
@@ -167,12 +174,10 @@ class ClawViewport:
             act = mujoco.mjtMouse.mjMOUSE_MOVE_H if shift else mujoco.mjtMouse.mjMOUSE_MOVE_V
         else:
             act = mujoco.mjtMouse.mjMOUSE_ROTATE_H
-        mujoco.mjv_moveCamera(self.model, act, dx / h, dy / h, self.scn, self.cam)
+        self._move_camera(act, dx / h, dy / h)
 
     def _on_scroll(self, window, xoffset, yoffset) -> None:
-        mujoco.mjv_moveCamera(
-            self.model, mujoco.mjtMouse.mjMOUSE_ZOOM, 0.0, -0.06 * yoffset, self.scn, self.cam
-        )
+        self._move_camera(mujoco.mjtMouse.mjMOUSE_ZOOM, 0.0, -0.06 * yoffset)
 
     def _append_aim_overlay(self, sim) -> None:
         """直接在主執行緒 scn 加入瞄準輔助雷射 (零多執行緒競爭，零閃爍)."""

@@ -192,6 +192,18 @@ def test_glfw_viewport_stability() -> None:
         assert vp.scn.flags[mujoco.mjtRndFlag.mjRND_WIREFRAME] == 0
         assert vp.scn.flags[mujoco.mjtRndFlag.mjRND_ADDITIVE] == 0
         assert vp.scn.flags[mujoco.mjtRndFlag.mjRND_SEGMENT] == 0
+        # 驗證滑鼠左鍵旋轉 / 右鍵平移 / 滾輪縮放 (確保相容 MuJoCo 4.x 5參數簽章)
+        az0, dist0 = float(vp.cam.azimuth), float(vp.cam.distance)
+        vp._btn_left = True
+        vp._last_x, vp._last_y = 200.0, 200.0
+        vp._on_cursor_pos(vp.window, 260.0, 220.0)
+        vp._btn_left = False
+        vp._btn_right = True
+        vp._on_cursor_pos(vp.window, 280.0, 240.0)
+        vp._btn_right = False
+        vp._on_scroll(vp.window, 0.0, 2.0)
+        assert abs(float(vp.cam.azimuth) - az0) > 0.5, "Mouse rotate did not move camera"
+        assert abs(float(vp.cam.distance) - dist0) > 1e-3, "Mouse scroll did not zoom camera"
         # 驗證免關窗即時切機台 (rebind)
         sim2 = ClawSim(machine="bridge", seed=7)
         vp.rebind(sim2.model, cam_preset="front")
