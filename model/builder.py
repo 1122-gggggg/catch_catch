@@ -177,9 +177,9 @@ def _cabinet_shell_xml(include_chute_pedestal: bool = True) -> str:
       <geom name="base_back_l" type="box" size="0.115 0.225 0.11" pos="-0.265 0.115 0.11" material="cabinet_dark" contype="0" conaffinity="0"/>"""
     return f"""    <!-- 機台外框與玻璃 (真實碰撞 contype=1 conaffinity=3) -->
     <body name="cabinet_shell" pos="0 0 0">
-      <!-- 四角鋁擠柱 -->
-      <geom name="post_fl" type="box" size="0.015 0.015 0.46" pos="-0.395 -0.355 0.46" material="frame_alu" contype="0" conaffinity="0"/>
-      <geom name="post_fr" type="box" size="0.015 0.015 0.46" pos="0.395 -0.355 0.46" material="frame_alu" contype="0" conaffinity="0"/>
+      <!-- 四角鋁擠柱 (前兩柱採細邊設計, 45° 側視角不遮擋視線) -->
+      <geom name="post_fl" type="box" size="0.008 0.008 0.46" pos="-0.392 -0.352 0.46" material="frame_alu" contype="0" conaffinity="0"/>
+      <geom name="post_fr" type="box" size="0.008 0.008 0.46" pos="0.392 -0.352 0.46" material="frame_alu" contype="0" conaffinity="0"/>
       <geom name="post_bl" type="box" size="0.015 0.015 0.46" pos="-0.395 0.355 0.46" material="frame_alu" contype="0" conaffinity="0"/>
       <geom name="post_br" type="box" size="0.015 0.015 0.46" pos="0.395 0.355 0.46" material="frame_alu" contype="0" conaffinity="0"/>
 

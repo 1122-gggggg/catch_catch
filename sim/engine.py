@@ -811,7 +811,7 @@ class ClawSim:
 
     def snapshot_telemetry(self) -> Dict[str, object]:
         sx, sy, sm = self.swing_angles_deg()
-        yaw_deg = math.degrees(float(self.data.qpos[self.yaw_qadr])) % 360.0
+        yaw_deg = float(int(round(math.degrees(float(self.data.qpos[self.yaw_qadr])))) % 360)
         p = self.params
         return {
             "machine": self.machine,

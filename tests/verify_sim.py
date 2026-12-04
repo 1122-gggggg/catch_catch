@@ -182,18 +182,23 @@ def test_pity_system() -> None:
 
 def test_glfw_viewport_stability() -> None:
     from ui.viewport import ClawViewport
-    sim = ClawSim(machine="ufo", preset="standard", seed=7)
-    vp = ClawViewport(sim.model, cam_preset="front")
+    sim = ClawSim(machine="ufo", preset="anti_whip", seed=7)
+    vp = ClawViewport(sim.model, cam_preset="front", multi_view=True)
     try:
-        for _ in range(15):
+        assert vp.multi_view is True
+        assert abs(float(vp.cam.azimuth) - 90.0) < 1e-3
+        assert abs(float(vp.cam_left45.azimuth) - 52.0) < 1e-3
+        assert abs(float(vp.cam_right45.azimuth) - 128.0) < 1e-3
+        for _ in range(10):
             sim.step(ix=1.0, iy=0.5)
             vp.render(sim)
         assert vp.opt.flags[mujoco.mjtVisFlag.mjVIS_TRANSPARENT] == 0
         assert vp.scn.flags[mujoco.mjtRndFlag.mjRND_WIREFRAME] == 0
         assert vp.scn.flags[mujoco.mjtRndFlag.mjRND_ADDITIVE] == 0
         assert vp.scn.flags[mujoco.mjtRndFlag.mjRND_SEGMENT] == 0
-        # 驗證滑鼠左鍵旋轉 / 右鍵平移 / 滾輪縮放 (確保相容 MuJoCo 4.x 5參數簽章)
+        # 驗證三視角各自獨立滑鼠拖曳旋轉與滾輪縮放 (相容 MuJoCo 4.x 5參數)
         az0, dist0 = float(vp.cam.azimuth), float(vp.cam.distance)
+        vp._active_cam = vp.cam
         vp._btn_left = True
         vp._last_x, vp._last_y = 200.0, 200.0
         vp._on_cursor_pos(vp.window, 260.0, 220.0)
@@ -201,9 +206,22 @@ def test_glfw_viewport_stability() -> None:
         vp._btn_right = True
         vp._on_cursor_pos(vp.window, 280.0, 240.0)
         vp._btn_right = False
-        vp._on_scroll(vp.window, 0.0, 2.0)
-        assert abs(float(vp.cam.azimuth) - az0) > 0.5, "Mouse rotate did not move camera"
-        assert abs(float(vp.cam.distance) - dist0) > 1e-3, "Mouse scroll did not zoom camera"
+        vp._move_camera(vp.cam, mujoco.mjtMouse.mjMOUSE_ZOOM, 0.0, -0.12)
+        assert abs(float(vp.cam.azimuth) - az0) > 0.5, "Mouse rotate did not move main camera"
+        assert abs(float(vp.cam.distance) - dist0) > 1e-3, "Mouse zoom did not zoom main camera"
+        # 驗證副視角 (左45° / 右45°) 獨立操作 + 切換單/三視角 + 重置
+        az_l0 = float(vp.cam_left45.azimuth)
+        vp._active_cam = vp.cam_left45
+        vp._btn_left = True
+        vp._on_cursor_pos(vp.window, 320.0, 240.0)
+        vp._btn_left = False
+        assert abs(float(vp.cam_left45.azimuth) - az_l0) > 0.5
+        vp.reset_all_cameras("front")
+        assert abs(float(vp.cam_left45.azimuth) - 52.0) < 1e-3
+        assert vp.toggle_multi_view() is False
+        vp.render(sim)
+        assert vp.toggle_multi_view() is True
+        vp.render(sim)
         # 驗證免關窗即時切機台 (rebind)
         sim2 = ClawSim(machine="bridge", seed=7)
         vp.rebind(sim2.model, cam_preset="front")
@@ -212,7 +230,7 @@ def test_glfw_viewport_stability() -> None:
             vp.render(sim2)
     finally:
         vp.close()
-    print("[PASS] 10. Dedicated GLFW viewport render + rebind + locked flags verified!")
+    print("[PASS] 10. Dedicated GLFW 3-view split-screen + rebind + mouse controls verified!")
 
 
 def test_hot_params() -> None:

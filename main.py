@@ -42,6 +42,7 @@ def run(
     record: Optional[str] = None,
     replay: Optional[str] = None,
     no_panel: bool = False,
+    single_view: bool = False,
     seed: Optional[int] = None,
 ) -> int:
     # 若為重播模式，先讀取錄檔內的機台名稱
@@ -98,7 +99,8 @@ def run(
     viewport = ClawViewport(
         sim.model,
         cam_preset=cam_name,
-        pos=(468, 24) if not no_panel else (120, 40),
+        pos=(458, 24) if not no_panel else (80, 32),
+        multi_view=(not single_view),
     )
 
     pending_actions: list[tuple[str, Optional[str]]] = []
@@ -116,13 +118,16 @@ def run(
             print(f"panel unavailable (continuing with 3D viewport only): {e}")
 
     print(
-        "keys: WASD/方向鍵 移動與甩爪 | Space 下爪/二收 | E 急停 | 1-4 視角 | L 瞄準線 | R 重置 | Q/Esc 離開"
+        "keys: WASD/方向鍵 移動與甩爪 | Space 下爪/二收 | E 急停 | V 三視角同屏 | 0 重置三鏡頭 | 1-4 主視角 | L 瞄準線 | R 重置 | Q/Esc 離開"
     )
 
     # 60Hz 畫面同步 / 500Hz 物理步進 (每幀約 8 步, 1 秒物理 == 1 秒真實時間)
     render_dt = 1.0 / 60.0
     substeps_per_frame = max(1, int(round(render_dt / sim.dt)))
-    prev_keys = {"r": False, "l": False, "cam1": False, "cam2": False, "cam3": False, "cam4": False}
+    prev_keys = {
+        "r": False, "l": False, "v": False,
+        "cam0": False, "cam1": False, "cam2": False, "cam3": False, "cam4": False,
+    }
     prev_stick_reset = False
     rec_out_path = record or DEFAULT_REC_PATH
     last_saved_rec: Optional[str] = replay if replay else None
@@ -161,6 +166,9 @@ def run(
                 elif act == "cam" and arg in CAMERA_PRESETS:
                     cam_name = arg
                     viewport.set_camera(cam_name)
+                elif act == "toggle_multiview":
+                    mv = viewport.toggle_multi_view()
+                    print(f"view mode -> {'三視角同屏 (正面+左45°+右45°)' if mv else '單一主視角'}")
                 elif act == "reset":
                     sim.cancel_replay_takeover()
                     sim.auto_active = False
@@ -210,6 +218,12 @@ def run(
                 sim.params.aim_assist = not sim.params.aim_assist
                 if panel:
                     panel.sync_from_params()
+            if kb.get("v") and not prev_keys["v"]:
+                mv = viewport.toggle_multi_view()
+                print(f"view mode -> {'三視角同屏 (正面+左45°+右45°)' if mv else '單一主視角'}")
+            if kb.get("cam0") and not prev_keys["cam0"]:
+                cam_name = "front"
+                viewport.reset_all_cameras("front")
             for idx_k, cname in (("cam1", "front"), ("cam2", "side"), ("cam3", "top"), ("cam4", "chute")):
                 if kb.get(idx_k) and not prev_keys[idx_k]:
                     cam_name = cname
@@ -276,6 +290,7 @@ def main() -> int:
     ap.add_argument("--record", metavar="NPZ", default=None, help="錄製本局操作至 NPZ")
     ap.add_argument("--replay", metavar="NPZ", default=None, help="循環重播錄製檔 (按操作鍵可接管)")
     ap.add_argument("--no-panel", action="store_true", help="僅開啟 3D 視窗，不開啟調台面板")
+    ap.add_argument("--single-view", action="store_true", help="啟動時採單視角 (預設開啟正面+左45°+右45°三視角同屏)")
     ap.add_argument("--seed", type=int, default=None, help="亂數種子 (方便重現實驗)")
     a = ap.parse_args()
 
@@ -294,6 +309,7 @@ def main() -> int:
         record=a.record,
         replay=a.replay,
         no_panel=a.no_panel,
+        single_view=a.single_view,
         seed=a.seed,
     )
 

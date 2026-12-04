@@ -153,8 +153,9 @@ class ControlPanel:
         row_c = ttk.Frame(ctrl, style="Card.TFrame")
         row_c.pack(fill="x", pady=(0, 4))
         for cam_key, txt in [("front", "1正面"), ("side", "2側面"), ("top", "3俯視"), ("chute", "4洞口")]:
-            ttk.Button(row_c, text=txt, width=6, command=lambda c=cam_key: self.on_action("cam", c)).pack(side="left", padx=1)
-        ttk.Button(row_c, text="隨機台主", width=8, command=lambda: self.on_action("randomize", None)).pack(side="right", padx=1)
+            ttk.Button(row_c, text=txt, width=5, command=lambda c=cam_key: self.on_action("cam", c)).pack(side="left", padx=1)
+        ttk.Button(row_c, text="三視角(V)", width=8, command=lambda: self.on_action("toggle_multiview", None)).pack(side="left", padx=1)
+        ttk.Button(row_c, text="隨機台主", width=7, command=lambda: self.on_action("randomize", None)).pack(side="right", padx=1)
 
         row_a = ttk.Frame(ctrl, style="Card.TFrame")
         row_a.pack(fill="x")

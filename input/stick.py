@@ -170,7 +170,9 @@ def poll_keyboard(require_own_focus: bool = True, allowed_pids: Set[int] | None 
         "e": down(0x45),                      # 急停甩爪
         "r": down(0x52),                      # 重置機台擺位
         "l": down(0x4C),                      # 切換瞄準輔助線
+        "v": down(0x56),                      # 切換單視角 / 三視角同屏
         "q": down(0x51),                      # 離開
+        "cam0": down(0x30),                   # 重置全部三視角鏡頭
         "cam1": down(0x31),                   # 正面視角
         "cam2": down(0x32),                   # 側面視角
         "cam3": down(0x33),                   # 俯視視角
