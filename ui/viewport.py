@@ -156,17 +156,21 @@ class ClawViewport:
         def down(key: int) -> bool:
             return glfw.get_key(w, key) == glfw.PRESS
 
+        q = down(glfw.KEY_Q)
+        e = down(glfw.KEY_E)
+        z = down(glfw.KEY_Z)
+        c = down(glfw.KEY_C)
         return {
-            "left": down(glfw.KEY_LEFT) or down(glfw.KEY_A),
-            "right": down(glfw.KEY_RIGHT) or down(glfw.KEY_D),
-            "up": down(glfw.KEY_UP) or down(glfw.KEY_W),
-            "down": down(glfw.KEY_DOWN) or down(glfw.KEY_S),
+            "left": down(glfw.KEY_LEFT) or down(glfw.KEY_A) or q or z,
+            "right": down(glfw.KEY_RIGHT) or down(glfw.KEY_D) or e or c,
+            "up": down(glfw.KEY_UP) or down(glfw.KEY_W) or q or e,
+            "down": down(glfw.KEY_DOWN) or down(glfw.KEY_S) or z or c,
             "space": down(glfw.KEY_SPACE),
-            "e": down(glfw.KEY_E),
+            "estop": down(glfw.KEY_X) or down(glfw.KEY_LEFT_SHIFT) or down(glfw.KEY_RIGHT_SHIFT),
             "r": down(glfw.KEY_R),
             "l": down(glfw.KEY_L),
             "v": down(glfw.KEY_V),
-            "q": down(glfw.KEY_Q) or down(glfw.KEY_ESCAPE),
+            "quit": down(glfw.KEY_ESCAPE),
             "cam0": down(glfw.KEY_0),
             "cam1": down(glfw.KEY_1),
             "cam2": down(glfw.KEY_2),
@@ -373,7 +377,7 @@ class ClawViewport:
             mujoco.mjtFont.mjFONT_NORMAL, mujoco.mjtGridPos.mjGRID_TOPRIGHT, hud_vp, tr_l, tr_r, self.con
         )
 
-        hint = "WASD:Move/Whip | Space:Drop/MidGrab | E:EStop | V:3-View | 0:ResetCams | L:Aim | R:Reset"
+        hint = "WASD/QEZC:8-Way | Space:Drop/MidGrab | X/Shift:EStop | V:3-View | 0:ResetCams | L:Aim | R:Reset | Esc:Quit"
         mujoco.mjr_overlay(
             mujoco.mjtFont.mjFONT_NORMAL, mujoco.mjtGridPos.mjGRID_BOTTOMLEFT, hud_vp, hint, "", self.con
         )

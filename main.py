@@ -1,14 +1,16 @@
 """catch_catch — 高擬真台灣 / 日本夾娃娃機物理訓練模擬器 (MuJoCo 4.x).
 
 操作說明：
-  方向鍵 / WASD / USB 搖桿 : 移動天車 (快速反推或按 E 急停可真實甩爪!)
+  WASD / 方向鍵 / USB 搖桿 : 四向移動天車 (快速反推可甩爪!)
+  Q / E / Z / C           : 四個斜向單鍵移動 (Q=左後 E=右後 Z=左前 C=右前)
   Space / 搖桿 A          : 下爪 (下降中再按一次 = 二收 / 空中收爪)
-  E / 搖桿 B              : 急停煞車 (激發大甩爪)
-  1 / 2 / 3 / 4           : 切換鏡頭 (正面 / 側面 / 俯視 / 洞口特寫)
+  X / Shift / 搖桿 B      : 急停煞車 (激發大甩爪)
+  V                       : 切換三視角同屏 (正面+左45°+右45°) / 單視角
+  0 / 1 / 2 / 3 / 4       : 0=重置三鏡頭 | 1正面 / 2側面 / 3俯視 / 4洞口特寫
   L                       : 開關地面瞄準輔助雷射
   R / 搖桿 X              : 重置商品擺位
-  Q / Esc                 : 離開
-  滑鼠左鍵拖曳 / 滾輪 / 右鍵 : 自由旋轉 / 縮放 / 平移 3D 視角
+  Esc                     : 離開
+  滑鼠左鍵拖曳 / 滾輪 / 右鍵 : 任一視角格內獨立旋轉 / 縮放 / 平移
 """
 from __future__ import annotations
 
@@ -118,7 +120,7 @@ def run(
             print(f"panel unavailable (continuing with 3D viewport only): {e}")
 
     print(
-        "keys: WASD/方向鍵 移動與甩爪 | Space 下爪/二收 | E 急停 | V 三視角同屏 | 0 重置三鏡頭 | 1-4 主視角 | L 瞄準線 | R 重置 | Q/Esc 離開"
+        "keys: WASD/方向鍵 移動 | QEZC 四斜向 | Space 下爪/二收 | X/Shift 急停 | V 三視角 | 0 重置鏡頭 | L 瞄準線 | R 重置 | Esc 離開"
     )
 
     # 60Hz 畫面同步 / 500Hz 物理步進 (每幀約 8 步, 1 秒物理 == 1 秒真實時間)
@@ -206,7 +208,7 @@ def run(
             kb_os = poll_keyboard(require_own_focus=True)
             kb = {k: bool(kb_gl.get(k) or kb_os.get(k)) for k in kb_gl}
 
-            if kb.get("q"):
+            if kb.get("quit"):
                 break
 
             # 邊緣熱鍵 (重置 / 輔助線 / 鏡頭)
@@ -237,7 +239,7 @@ def run(
             ix = max(-1.0, min(1.0, ix))
             iy = max(-1.0, min(1.0, iy))
             grab = s_grab or bool(kb.get("space"))
-            estop = s_estop or bool(kb.get("e"))
+            estop = s_estop or bool(kb.get("estop"))
 
             if sim.auto_active and (abs(ix) > 0.05 or abs(iy) > 0.05 or grab):
                 sim.auto_active = False

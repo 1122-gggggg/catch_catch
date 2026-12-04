@@ -222,6 +222,27 @@ def test_glfw_viewport_stability() -> None:
         vp.render(sim)
         assert vp.toggle_multi_view() is True
         vp.render(sim)
+        # 驗證 Q/E/Z/C 四斜向與 X/Shift 急停 / Esc 離開鍵盤映射
+        import glfw
+        orig_get_key = glfw.get_key
+        try:
+            for key_code, exp_lr, exp_ud, exp_estop, exp_quit in [
+                (glfw.KEY_Q, -1, +1, False, False),
+                (glfw.KEY_E, +1, +1, False, False),
+                (glfw.KEY_Z, -1, -1, False, False),
+                (glfw.KEY_C, +1, -1, False, False),
+                (glfw.KEY_X, 0, 0, True, False),
+                (glfw.KEY_ESCAPE, 0, 0, False, True),
+            ]:
+                glfw.get_key = lambda _w, k, kc=key_code: glfw.PRESS if k == kc else glfw.RELEASE
+                kb = vp.poll_keys()
+                ix = (1 if kb["right"] else 0) - (1 if kb["left"] else 0)
+                iy = (1 if kb["up"] else 0) - (1 if kb["down"] else 0)
+                assert (ix, iy, kb["estop"], kb["quit"]) == (exp_lr, exp_ud, exp_estop, exp_quit), (
+                    f"Key {key_code} mismatch: got {(ix, iy, kb['estop'], kb['quit'])}"
+                )
+        finally:
+            glfw.get_key = orig_get_key
         # 驗證免關窗即時切機台 (rebind)
         sim2 = ClawSim(machine="bridge", seed=7)
         vp.rebind(sim2.model, cam_preset="front")

@@ -161,20 +161,25 @@ def poll_keyboard(require_own_focus: bool = True, allowed_pids: Set[int] | None 
         except Exception:
             return False
 
+    q = down(0x51)  # Q: 左上 (左+深)
+    e = down(0x45)  # E: 右上 (右+深)
+    z = down(0x5A)  # Z: 左下 (左+近)
+    c = down(0x43)  # C: 右下 (右+近)
+
     return {
-        "left": down(0x25) or down(0x41),     # Left / A
-        "right": down(0x27) or down(0x44),    # Right / D
-        "up": down(0x26) or down(0x57),       # Up / W (往機台深處 +Y)
-        "down": down(0x28) or down(0x53),     # Down / S (往玩家前方 -Y)
-        "space": down(0x20),                  # 下爪 / 二收
-        "e": down(0x45),                      # 急停甩爪
-        "r": down(0x52),                      # 重置機台擺位
-        "l": down(0x4C),                      # 切換瞄準輔助線
-        "v": down(0x56),                      # 切換單視角 / 三視角同屏
-        "q": down(0x51),                      # 離開
-        "cam0": down(0x30),                   # 重置全部三視角鏡頭
-        "cam1": down(0x31),                   # 正面視角
-        "cam2": down(0x32),                   # 側面視角
-        "cam3": down(0x33),                   # 俯視視角
-        "cam4": down(0x34),                   # 洞口特寫
+        "left": down(0x25) or down(0x41) or q or z,      # Left / A / Q / Z
+        "right": down(0x27) or down(0x44) or e or c,     # Right / D / E / C
+        "up": down(0x26) or down(0x57) or q or e,        # Up / W / Q / E (+Y 深處)
+        "down": down(0x28) or down(0x53) or z or c,      # Down / S / Z / C (-Y 近處)
+        "space": down(0x20),                             # 下爪 / 二收
+        "estop": down(0x58) or down(0x10),               # X / Shift: 急停甩爪
+        "r": down(0x52),                                 # 重置機台擺位
+        "l": down(0x4C),                                 # 切換瞄準輔助線
+        "v": down(0x56),                                 # 切換單視角 / 三視角同屏
+        "quit": down(0x1B),                              # Esc: 離開
+        "cam0": down(0x30),                              # 重置全部三視角鏡頭
+        "cam1": down(0x31),                              # 正面視角
+        "cam2": down(0x32),                              # 側面視角
+        "cam3": down(0x33),                              # 俯視視角
+        "cam4": down(0x34),                              # 洞口特寫
     }

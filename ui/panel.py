@@ -223,7 +223,7 @@ class ControlPanel:
         # 底部操作提示
         tip = ttk.Label(
             self.root,
-            text="WASD/方向鍵:移動與甩爪 | Space:下爪/二收 | E:急停 | 1-4:視角 | R:重置 | 滑鼠拖曳轉鏡頭",
+            text="WASD/QEZC:八向移動 | Space:下爪/二收 | X/Shift:急停 | V:三視角 | R:重置 | Esc:離開",
             foreground="#94a3b8",
             background="#141821",
             font=("Microsoft JhengHei UI", 8),
