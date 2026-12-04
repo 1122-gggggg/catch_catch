@@ -88,8 +88,13 @@ def poll_keyboard():
         pass
     return out if any(out.values()) else {}
 
-def run(headless=False, randomize_on_reset=False, machine="ufo", auto=False):
+def run(headless=False, randomize_on_reset=False, machine="ufo", auto=False, record=None, replay=None):
     import mujoco
+    import numpy as np
+    rep = None
+    if replay:
+        rep = dict(np.load(replay, allow_pickle=True))
+        machine = str(rep["machine"])  # 重播用錄製時的機台
     p = ClawParams()
     if randomize_on_reset:
         randomize(p)
@@ -97,6 +102,15 @@ def run(headless=False, randomize_on_reset=False, machine="ufo", auto=False):
     model = mujoco.MjModel.from_xml_path(os.path.join(os.path.dirname(__file__), xml))
     apply_params(model, p)
     data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)  # 首步碰撞需正確 xpos, 否則錄製/重播從第 0 步分叉
+    if rep is not None:
+        data.qpos[:] = rep["qpos0"]
+        data.qvel[:] = rep["qvel0"]
+        mujoco.mj_forward(model, data)
+        print("replay: %s steps=%d" % (replay, len(rep["ctrl"])))
+    qpos0, qvel0 = data.qpos.copy(), data.qvel.copy()
+    ctrl_log = [] if record else None
+    fr_log = [] if record else None
 
     fsm = ClawFSM(p)
     met = Metrics(hole_xy=hole)
@@ -231,9 +245,18 @@ def run(headless=False, randomize_on_reset=False, machine="ufo", auto=False):
         if os.getenv("CRANE_DEBUG") and steps % 500 == 0:
             print("dbg steps=%d fsm=%s cable=%.3f q=(%.3f,%.3f) t=(%.3f,%.3f) fired=%s" % (
                 steps, fsm.s.name, cable_z, data.qpos[model.jnt_qposadr[qx]], data.qpos[model.jnt_qposadr[qy]], tx, ty, auto_fired))
+        if rep is not None:
+            k = steps % len(rep["ctrl"])
+            data.ctrl[:] = rep["ctrl"][k]  # 播完自動循環
+            model.actuator_forcerange[:] = rep["fr"][k]  # 爪力限制也是物理狀態
+        if rep is not None and os.getenv("CRANE_DEBUG") and steps % 500 == 0:
+            print("rep dbg steps=%d ctrl0=%.4f qx=%.4f" % (steps, float(data.ctrl[0]), float(data.qpos[model.jnt_qposadr[qx]])))
         mujoco.mj_step(model, data)
         steps += 1
-        if fsm.s == State.DONE:
+        if ctrl_log is not None:
+            ctrl_log.append(data.ctrl.copy())
+            fr_log.append(model.actuator_forcerange.copy())
+        if fsm.s == State.DONE and rep is None:
             bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, pick_body)
             bx, by, bz = data.xpos[bid][:3]
             win = bz < 0.15 if win_mode == "drop" else math.dist((bx, by), hole) < 0.12
@@ -246,9 +269,15 @@ def run(headless=False, randomize_on_reset=False, machine="ufo", auto=False):
             viewer.sync()
             if not viewer.is_running():
                 break
-        elif steps > 8000:
+        elif steps > 8000 or (rep is not None and headless and steps >= len(rep["ctrl"])):
             break
         time.sleep(0) if headless else None
+    if rep is not None and headless:
+        err = float(np.abs(data.qpos - rep["qpos1"]).max())
+        print("replay check: max_qpos_err=%.2e %s" % (err, "MATCH" if err < 1e-6 else "MISMATCH"))
+    if ctrl_log:
+        np.savez(record, qpos0=qpos0, qvel0=qvel0, qpos1=data.qpos.copy(), ctrl=np.array(ctrl_log), fr=np.array(fr_log), machine=np.array(machine))
+        print("record: %s steps=%d" % (record, len(ctrl_log)))
     print(met.report() if met.tries else "demo done (headless %d steps)" % steps)
 
 if __name__ == "__main__":
@@ -258,8 +287,12 @@ if __name__ == "__main__":
     ap.add_argument("--machine", choices=list(MACHINES), default="ufo")
     ap.add_argument("--auto", action="store_true", help="自動試玩一次並計分")
     ap.add_argument("--cam", choices=["front", "side", "top"], default="front", help="視角預設 (側面練甩爪)")
+    ap.add_argument("--record", metavar="NPZ", default=None, help="錄製本局操作")
+    ap.add_argument("--replay", metavar="NPZ", default=None, help="重播錄製檔 (循環)")
     a = ap.parse_args()
-    if a.headless and not a.auto:
+    if a.replay:
+        a.auto = False
+    elif a.headless and not a.auto:
         a.auto = True  # headless 預設就是驗證用自動試玩
     os.environ["CRANE_CAM"] = a.cam
-    run(headless=a.headless, randomize_on_reset=a.randomize, machine=a.machine, auto=a.auto)
+    run(headless=a.headless, randomize_on_reset=a.randomize, machine=a.machine, auto=a.auto, record=a.record, replay=a.replay)

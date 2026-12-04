@@ -50,3 +50,12 @@ python main.py --machine hook    # フック: 勾起金屬環掛上橫銷
 - 保夾：連敗 `pity_after` 次後，上升段強制 `pity_grip`（`sim/params.py` 可調）
 - 視角：`--cam front|side|top`，側面練甩爪時機
 - 自動試玩：`--auto` 打一局並計分；`--headless` 預設自動
+
+## 回放
+
+```bash
+python main.py --machine ufo --record demo.npz  # 玩一局並錄下操作
+python main.py --replay demo.npz                # 循環重播 (確定性, 跨進程 bit-identical)
+```
+
+重播還原初始狀態 + 每步 `ctrl` + 爪力 `forcerange`；headless 重播會自動比對終點 `qpos`（`replay check: MATCH`）。
