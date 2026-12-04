@@ -59,3 +59,10 @@ python main.py --replay demo.npz                # 循環重播 (確定性, 跨�
 ```
 
 重播還原初始狀態 + 每步 `ctrl` + 爪力 `forcerange`；headless 重播會自動比對終點 `qpos`（`replay check: MATCH`）。
+
+## 操作
+
+- 移動：方向鍵 / WASD（按住，天車跟著走）
+- 下爪：Space；急停甩爪：E；重置：R；離開：Q
+- 視角：滑鼠左鍵拖曳旋轉、滾輪縮放、右鍵拖曳平移（viewer 內建）
+- 重播中按任意操作鍵（移動/下爪/急停/重置）即接管轉手動

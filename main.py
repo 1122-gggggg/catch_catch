@@ -157,20 +157,21 @@ def run(headless=False, randomize_on_reset=False, machine="ufo", auto=False, rec
 
     print("params: weak=%.1fN strong=%.1fN mu=%.2f swing_d=%.3f" % (
         p.grip_weak, p.grip_strong, p.claw_friction, p.swing_damping))
-    print("keys: 方向鍵/WASD 移動 Space 下爪 E 急停 R 重置 Q 離開")
+    print("keys: 方向鍵/WASD 移動 Space 下爪 E 急停 R 重置 Q 離開 | 滑鼠左鍵旋轉/滾輪縮放/右鍵平移 | 重播中按操作鍵接管")
     steps = 0
     while True:
+        otx, oty = tx, ty  # 重播接管判定用快照
         if stick:
             ax, ay, grab, estop = stick.read()
             if abs(ax) > 0.05 or abs(ay) > 0.05:
-                tx = max(-0.32, min(0.32, tx + ax * p.gantry_vel * dt * 4))
-                ty = max(-0.22, min(0.22, ty + ay * p.gantry_vel * dt * 4))
+                tx = max(-0.32, min(0.32, tx + ax * p.gantry_vel * dt * 2))
+                ty = max(-0.22, min(0.22, ty + ay * p.gantry_vel * dt * 2))
             if grab: keys["grab"] = True
             if estop: keys["estop"] = True
         # 鍵盤全域熱鍵 (Windows): 按住移動, 不需視窗焦點
         kb = poll_keyboard()
         if kb:
-            st = p.gantry_vel * dt * 4
+            st = p.gantry_vel * dt * 2
             if kb.get("left"): tx -= st
             if kb.get("right"): tx += st
             if kb.get("up"): ty += st
@@ -186,6 +187,11 @@ def run(headless=False, randomize_on_reset=False, machine="ufo", auto=False, rec
                 tx, ty = 0.0, 0.0
                 rx, ry = 0.0, 0.0
                 vx = vy = 0.0
+        # 重播中接手: 動到搖桿/按鍵(含R重置)即轉手動, 從當前狀態繼續玩
+        if rep is not None and (tx != otx or ty != oty or keys["grab"] or keys["estop"] or (kb and kb.get("r"))):
+            rep = None
+            fsm.reset()
+            print("takeover: 手動接管, 重播結束")
         # 急停: 瞬間把目標拉回 + 高減速 (激發甩爪)
         accel = p.estop_decel if keys["estop"] else p.gantry_accel
         if keys["estop"]:
