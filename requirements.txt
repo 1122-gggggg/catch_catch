@@ -1,0 +1,5 @@
+mujoco>=3.2.0
+numpy>=1.24
+# USB 搖桿二選一 (Windows 擇一安裝即可, 皆可缺):
+# inputs>=0.5      # 輕量, 推薦先試
+# pygame>=2.5       # py3.14 需用預編輪, 失敗就改用 inputs

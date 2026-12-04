@@ -1,1 +1,36 @@
-# catch_catch
+# catch_catch — 娃娃機物理訓練模擬器 (MuJoCo)
+
+可調 8 組機台參數, 接 USB 街機搖桿練技術.
+
+## 快速開始
+
+```bash
+pip install -r requirements.txt
+python main.py              # 開 viewer (鍵盤: 方向鍵移動, Space 下爪, E 急停)
+python main.py --headless   # 無視窗 smoke test
+python main.py --randomize  # 每局隨機機台 (練適應力)
+```
+
+## 參數 (sim/params.py 一處改)
+
+| 機台特性 | 參數 | 說明 |
+|---|---|---|
+| 一段/二段爪力 | `grip_weak`, `grip_strong` | N, 切換 actuator forcerange |
+| 途中放槍 | `release_prob`, `release_height` | /秒隨機鬆爪 |
+| 天車/急停 | `gantry_vel`, `gantry_accel`, `estop_decel` | m/s, m/s² |
+| 鋼索/甩爪 | `cable_max`, `cable_speed`, `swing_damping` | 摆週期 $T = 2\pi\sqrt{L/g}$ |
+| 爪套摩擦 | `claw_friction` | 新套~1.1 / 舊化~0.4 |
+| 商品 | `toy_mass_range`, `com_offset` | 重量/偏心重心 |
+| 洞口/擋板/斜坡 | `hole_xy`, `baffle_height`, `ramp_tilt`, `floor_z` | 直接改 geom |
+| 閉合 | `claw_open_deg`, `claw_close_deg`, `claw_close_speed` | 度, 度/秒 |
+
+## 結構
+
+```
+model/claw_machine.xml  # 機台 MJCF (天車->擺錘->鋼索->三爪)
+sim/params.py           # 8 組可調參數 + RANDOMIZE 範圍
+sim/fsm.py              # 爪力 FSM (一段/二段/放槍)
+input/stick.py          # USB 搖桿 (pygame/inputs/鍵盤)
+train/metrics.py        # 成功率 / 落點誤差
+main.py                 # 梯形速度規劃 + 模擬主迴圈
+```
