@@ -90,6 +90,52 @@ def test_defense_mechanisms() -> None:
     print(f"[PASS] 11. Chute cord + inward toss + claw spin ({dyaw:.1f} deg) verified!")
 
 
+def test_consumer_features() -> None:
+    # 驗證音效合成、玩家存檔/收藏櫃、30秒倒數自動下爪、新版三分頁面板與虛擬搖桿 + 3D 橫幅渲染
+    from audio.sfx import SoundEngine
+    from train.profile import PlayerProfile
+    from ui.panel import ControlPanel
+    from ui.viewport import ClawViewport
+
+    sfx = SoundEngine(enabled=False)  # 測試合成 WAV 產生，但不發出噪音
+    sfx._prepare_all()
+    assert all(os.path.exists(p) for p in sfx._files.values()), "Missing synthesized WAV SFX"
+
+    tmp_prof = os.path.join(tempfile.gettempdir(), "verify_catch_catch_profile.json")
+    prof = PlayerProfile()
+    prof.spend_coin(10)
+    prof.record_result("ufo", True, ["plush_bear"], 12.5, note="保夾")
+    prof.save(tmp_prof)
+    prof2 = PlayerProfile.load(tmp_prof)
+    assert prof2.coins == 490 and prof2.total_wins == 1 and prof2.collection.get("焦糖棕熊娃娃") == 1
+
+    # 30秒實戰倒數時間到自動觸發下爪
+    sim = ClawSim(machine="ufo", preset="standard", seed=7)
+    sim.set_timer_enabled(True)
+    sim.timer_left = 0.01
+    sim.step(ix=1.0)
+    for _ in range(15):
+        sim.step(ix=0.0)
+    assert sim.fsm.s == State.DESCEND, f"Countdown timeout did not auto-drop: {sim.fsm.s}"
+    assert "drop" in sim.pop_events()
+
+    # 測試新版三分頁大廳面板 + 虛擬搖桿 + 3D 慶祝橫幅渲染
+    sim.set_banner("GET!! PRIZE WON! (+1)", kind="win", duration=3.0)
+    vp = ClawViewport(sim.model, multi_view=True)
+    panel = ControlPanel(sim.params, sim.machine, prof2, sim.apply_live_params, lambda a, b: None)
+    try:
+        panel._set_vdir(-1.0, 1.0)
+        panel._set_vgrab(True)
+        assert panel.virtual_input() == (-1.0, 1.0, True, False)
+        panel.update_hud(sim.snapshot_telemetry())
+        panel.poll()
+        vp.render(sim)
+    finally:
+        vp.close()
+        panel.destroy()
+    print("[PASS] 12. Consumer SFX, profile save/load, 30s timer, virtual stick, 3-tab UI & win banner verified!")
+
+
 def test_real_grab_carry_and_chute_win() -> None:
     sim = ClawSim(machine="ufo", preset="kind", seed=7)
     sim.auto_active = True
@@ -325,4 +371,5 @@ if __name__ == "__main__":
     test_all_six_machines_and_replay()
     test_glfw_viewport_stability()
     test_defense_mechanisms()
+    test_consumer_features()
     print("\nALL REAL-PHYSICS VERIFICATION TESTS PASSED!")

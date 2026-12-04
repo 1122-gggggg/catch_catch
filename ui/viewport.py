@@ -373,9 +373,36 @@ class ClawViewport:
             f"{tele['anti_swing_pct']}%{cord_tag}\n"
             f"{tele['yaw_deg']:.0f} deg"
         )
+        if tele.get("timer_enabled"):
+            tr_l += "\nTimer"
+            tr_r += f"\n{float(tele['timer_left']):.1f} s"
         mujoco.mjr_overlay(
             mujoco.mjtFont.mjFONT_NORMAL, mujoco.mjtGridPos.mjGRID_TOPRIGHT, hud_vp, tr_l, tr_r, self.con
         )
+
+        # 中央大橫幅提示 (出貨慶祝 / 保夾啟動 / 清台補貨 / 倒數時間到)
+        banner = str(tele.get("banner_text") or "")
+        if banner:
+            bkind = str(tele.get("banner_kind") or "info")
+            bar_h = max(36, int(hud_vp.height * 0.085))
+            bar_y = int(hud_vp.height * 0.46)
+            bar_rect = mujoco.MjrRect(hud_vp.left, bar_y, hud_vp.width, bar_h)
+            bg_map = {
+                "win": (0.08, 0.56, 0.28, 0.88),
+                "clear": (0.14, 0.42, 0.82, 0.90),
+                "pity": (0.82, 0.24, 0.08, 0.88),
+                "info": (0.15, 0.20, 0.30, 0.82),
+            }
+            r, g, b, a = bg_map.get(bkind, bg_map["info"])
+            mujoco.mjr_rectangle(bar_rect, r, g, b, a)
+            mujoco.mjr_overlay(
+                mujoco.mjtFont.mjFONT_BIG,
+                mujoco.mjtGridPos.mjGRID_TOP,
+                bar_rect,
+                banner,
+                "",
+                self.con,
+            )
 
         hint = "WASD/QEZC:8-Way | Space:Drop/MidGrab | X/Shift:EStop | V:3-View | 0:ResetCams | L:Aim | R:Reset | Esc:Quit"
         mujoco.mjr_overlay(

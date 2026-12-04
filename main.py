@@ -1,6 +1,8 @@
-"""catch_catch — 高擬真台灣 / 日本夾娃娃機物理訓練模擬器 (MuJoCo 4.x).
+"""catch_catch — 高擬真台灣 / 日本夾娃娃機模擬器 (一般玩家版 + 台主進階調台).
 
 操作說明：
+  滑鼠點左側「虛擬街機搖桿 + 紅色大下爪鍵」即可直接遊玩！
+  亦完整支援鍵盤與 USB 實體街機搖桿：
   WASD / 方向鍵 / USB 搖桿 : 四向移動天車 (快速反推可甩爪!)
   Q / E / Z / C           : 四個斜向單鍵移動 (Q=左後 E=右後 Z=左前 C=右前)
   Space / 搖桿 A          : 下爪 (下降中再按一次 = 二收 / 空中收爪)
@@ -21,23 +23,27 @@ import tempfile
 import time
 from typing import Optional
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, ROOT_DIR)
 
 import numpy as np
 
+from audio.sfx import SoundEngine
 from input.stick import Stick, poll_keyboard
 from model.builder import MACHINES
 from sim.engine import CAMERA_PRESETS, ClawSim
 from sim.params import PRESETS, apply_preset, randomize_params
+from train.profile import PlayerProfile, prize_display_name
 
 
 DEFAULT_REC_PATH = os.path.join(tempfile.gettempdir(), "catch_catch_last.npz")
+PROFILE_PATH = os.path.join(ROOT_DIR, "save", "profile.json")
 
 
 def run(
     headless: bool = False,
     randomize_on_reset: bool = False,
-    machine: str = "ufo",
+    machine: Optional[str] = None,
     preset: Optional[str] = None,
     auto: bool = False,
     cam: Optional[str] = None,
@@ -45,21 +51,31 @@ def run(
     replay: Optional[str] = None,
     no_panel: bool = False,
     single_view: bool = False,
+    no_sound: bool = False,
     seed: Optional[int] = None,
 ) -> int:
-    # 若為重播模式，先讀取錄檔內的機台名稱
+    profile = PlayerProfile.load(PROFILE_PATH) if not headless else PlayerProfile()
+
+    # 若未透過命令列指定機台/難度，互動模式自動延續玩家上次選擇
     if replay:
         rep_meta = np.load(replay, allow_pickle=True)
-        machine = str(rep_meta["machine"])
+        chosen_machine = str(rep_meta["machine"])
+        chosen_preset = None
         auto = False
+    else:
+        chosen_machine = machine or (profile.last_machine if (not headless and profile.last_machine in MACHINES) else "ufo")
+        chosen_preset = preset or (profile.last_preset if (not headless and profile.last_preset in PRESETS and chosen_machine == profile.last_machine) else None)
 
     sim = ClawSim(
-        machine=machine,
-        preset=preset,
+        machine=chosen_machine,
+        preset=chosen_preset,
         randomize=randomize_on_reset,
         seed=seed,
     )
     sim.auto_active = auto
+    if not headless:
+        sim.set_timer_enabled(profile.timer_enabled)
+
     if replay:
         n_rep = sim.load_replay(replay)
         print(f"replay: {replay} machine={sim.machine} steps={n_rep}")
@@ -71,7 +87,7 @@ def run(
     print(
         f"params: grab={sim.params.grip_grab:.2f}N hold={sim.params.grip_hold:.2f}N "
         f"mu={sim.params.claw_friction:.2f} swing_d={sim.params.swing_damping:.4f} "
-        f"baffle={sim.params.baffle_height*100:.1f}cm"
+        f"baffle={sim.params.baffle_height*100:.1f}cm anti_swing={int(sim.params.anti_swing*100)}%"
     )
 
     if headless:
@@ -94,7 +110,10 @@ def run(
         print(sim.metrics.report() if sim.metrics.tries else f"done (headless {sim.steps} steps)")
         return 0
 
-    # --- 專用單執行緒 GLFW 3D 視窗 (零熱鍵衝突、零閃色透明) + 台主調台面板 ---
+    # --- 互動模式：音效引擎 + 專用 GLFW 三視角 3D 視窗 + 玩家友善大廳面板 ---
+    sfx = SoundEngine(enabled=(not no_sound) and profile.sound_enabled)
+    sfx.play("coin")
+
     from ui.viewport import ClawViewport
 
     cam_name = cam or sim.spec.default_cam
@@ -113,6 +132,7 @@ def run(
             panel = ControlPanel(
                 params=sim.params,
                 machine=sim.machine,
+                profile=profile,
                 on_param_change=lambda: sim.apply_live_params(),
                 on_action=lambda act, arg: pending_actions.append((act, arg)),
             )
@@ -123,7 +143,6 @@ def run(
         "keys: WASD/方向鍵 移動 | QEZC 四斜向 | Space 下爪/二收 | X/Shift 急停 | V 三視角 | 0 重置鏡頭 | L 瞄準線 | R 重置 | Esc 離開"
     )
 
-    # 60Hz 畫面同步 / 500Hz 物理步進 (每幀約 8 步, 1 秒物理 == 1 秒真實時間)
     render_dt = 1.0 / 60.0
     substeps_per_frame = max(1, int(round(render_dt / sim.dt)))
     prev_keys = {
@@ -139,42 +158,74 @@ def run(
         while viewport.is_running():
             frame_t0 = time.perf_counter()
 
-            # 1. 處理調台面板動作 (免關窗秒切機台 / 套用預設 / 重置 / 鏡頭 / 錄播)
+            # 1. 處理面板互動動作
             while pending_actions:
                 act, arg = pending_actions.pop(0)
                 if act == "switch_machine" and arg in MACHINES:
                     sim = ClawSim(machine=arg, seed=seed)
                     sim.auto_active = False
+                    sim.set_timer_enabled(profile.timer_enabled)
                     cam_name = sim.spec.default_cam
                     viewport.rebind(sim.model, cam_preset=cam_name)
+                    profile.last_machine = sim.machine
+                    profile.last_preset = sim.spec.default_preset
+                    profile.save(PROFILE_PATH)
                     if panel:
                         panel.bind_params(sim.params, sim.machine)
+                    sfx.play("coin")
                     print(f"switched machine -> {sim.machine} ({sim.spec.label})")
                 elif act == "preset" and arg in PRESETS:
                     apply_preset(sim.params, arg)
                     sim.apply_live_params()
+                    profile.last_preset = arg
+                    profile.save(PROFILE_PATH)
+                    sim.set_banner(f"PRESET: {arg.upper()}", kind="info", duration=1.8)
                     if panel:
                         panel.sync_from_params()
                     print(f"preset -> {arg} ({PRESETS[arg][0]})")
                 elif act == "randomize":
                     randomize_params(sim.params, sim.rng)
                     sim.apply_live_params()
+                    sim.set_banner("RANDOM MACHINE LOADED!", kind="info", duration=1.8)
                     if panel:
                         panel.sync_from_params()
-                    print(
-                        f"randomized: grab={sim.params.grip_grab:.2f}N hold={sim.params.grip_hold:.2f}N "
-                        f"mu={sim.params.claw_friction:.2f} baffle={sim.params.baffle_height*100:.1f}cm"
-                    )
                 elif act == "cam" and arg in CAMERA_PRESETS:
                     cam_name = arg
                     viewport.set_camera(cam_name)
+                elif act == "reset_cams":
+                    cam_name = "front"
+                    viewport.reset_all_cameras("front")
                 elif act == "toggle_multiview":
                     mv = viewport.toggle_multi_view()
                     print(f"view mode -> {'三視角同屏 (正面+左45°+右45°)' if mv else '單一主視角'}")
+                elif act == "toggle_sound":
+                    on = arg == "1"
+                    profile.sound_enabled = on
+                    sfx.enabled = on
+                    profile.save(PROFILE_PATH)
+                    if on:
+                        sfx.play("coin")
+                elif act == "toggle_timer":
+                    on = arg == "1"
+                    profile.timer_enabled = on
+                    sim.set_timer_enabled(on)
+                    profile.save(PROFILE_PATH)
+                elif act == "add_coins":
+                    profile.add_free_coins(500)
+                    profile.save(PROFILE_PATH)
+                    sfx.play("coin")
+                    sim.set_banner("+500 FREE COINS!", kind="info", duration=1.8)
+                elif act == "clear_stats":
+                    profile.clear_stats()
+                    profile.save(PROFILE_PATH)
+                    sim.metrics.reset()
+                    if panel:
+                        panel.refresh_profile_views()
                 elif act == "reset":
                     sim.cancel_replay_takeover()
                     sim.auto_active = False
                     sim.reset_scene(keep_metrics=True)
+                    sim.set_banner("TABLE RESET", kind="info", duration=1.4)
                 elif act == "auto":
                     sim.cancel_replay_takeover()
                     sim.auto_active = True
@@ -183,10 +234,12 @@ def run(
                 elif act == "toggle_record":
                     if sim.ctrl_log is None:
                         sim.start_recording()
+                        sim.set_banner("RECORDING STARTED", kind="info", duration=1.5)
                         print("recording started...")
                     else:
                         n = sim.stop_and_save_recording(rec_out_path)
                         last_saved_rec = rec_out_path
+                        sim.set_banner("REPLAY SAVED!", kind="info", duration=1.8)
                         print(f"record saved: {rec_out_path} ({n} steps)")
                 elif act == "play_last_rec":
                     target_rec = last_saved_rec or (rec_out_path if os.path.exists(rec_out_path) else None)
@@ -200,22 +253,23 @@ def run(
                             panel.bind_params(sim.params, sim.machine)
                         print(f"replaying {target_rec} ({n} steps)")
                     else:
-                        print("尚無錄製檔，請先按「開始錄製」玩一局再停止存檔。")
+                        sim.set_banner("NO REPLAY FILE YET", kind="info", duration=1.8)
 
-            # 2. 讀取輸入 (USB 搖桿 + 3D 視窗 GLFW 按鍵 + 面板焦點按鍵)
+            # 2. 合併輸入：USB 搖桿 + 3D 視窗按鍵 + 面板焦點按鍵 + 滑鼠虛擬搖桿
             sx, sy, s_grab, s_estop, s_reset = stick.read()
             kb_gl = viewport.poll_keys()
             kb_os = poll_keyboard(require_own_focus=True)
             kb = {k: bool(kb_gl.get(k) or kb_os.get(k)) for k in kb_gl}
+            vix, viy, vgrab, vestop = panel.virtual_input() if panel is not None else (0.0, 0.0, False, False)
 
             if kb.get("quit"):
                 break
 
-            # 邊緣熱鍵 (重置 / 輔助線 / 鏡頭)
             if (kb.get("r") and not prev_keys["r"]) or (s_reset and not prev_stick_reset):
                 sim.cancel_replay_takeover()
                 sim.auto_active = False
                 sim.reset_scene(keep_metrics=True)
+                sim.set_banner("TABLE RESET", kind="info", duration=1.4)
             if kb.get("l") and not prev_keys["l"]:
                 sim.params.aim_assist = not sim.params.aim_assist
                 if panel:
@@ -234,31 +288,46 @@ def run(
                 prev_keys[k] = bool(kb.get(k))
             prev_stick_reset = s_reset
 
-            ix = sx + (1.0 if kb.get("right") else 0.0) - (1.0 if kb.get("left") else 0.0)
-            iy = sy + (1.0 if kb.get("up") else 0.0) - (1.0 if kb.get("down") else 0.0)
+            ix = sx + vix + (1.0 if kb.get("right") else 0.0) - (1.0 if kb.get("left") else 0.0)
+            iy = sy + viy + (1.0 if kb.get("up") else 0.0) - (1.0 if kb.get("down") else 0.0)
             ix = max(-1.0, min(1.0, ix))
             iy = max(-1.0, min(1.0, iy))
-            grab = s_grab or bool(kb.get("space"))
-            estop = s_estop or bool(kb.get("estop"))
+            grab = s_grab or vgrab or bool(kb.get("space"))
+            estop = s_estop or vestop or bool(kb.get("estop"))
 
             if sim.auto_active and (abs(ix) > 0.05 or abs(iy) > 0.05 or grab):
                 sim.auto_active = False
 
-            # 3. 物理子步 (500Hz 精確步進)
+            # 3. 物理子步 + 音效與存檔事件處理
             for _ in range(substeps_per_frame):
                 res = sim.step(ix=ix, iy=iy, grab=grab, estop=estop)
+                for ev in sim.pop_events():
+                    sfx.play(ev)
+                    if ev in ("drop", "pity"):
+                        profile.spend_coin(10)
                 if res is not None:
+                    won_labels = [prize_display_name(b) for b in res["won_bodies"]]
+                    profile.record_result(
+                        machine=sim.machine,
+                        win=bool(res["win"]),
+                        won_bodies=list(res["won_bodies"]),
+                        swing_deg=float(res["max_swing_deg"]),
+                        note=str(res["note"]),
+                    )
+                    profile.save(PROFILE_PATH)
+                    if panel:
+                        panel.refresh_profile_views()
                     print(
                         f"play: {'🎉 出貨!' if res['win'] else '未出貨'} "
-                        f"won={res['won_bodies']} swing={res['max_swing_deg']:.1f}° | {res['report']}"
+                        f"won={won_labels} swing={res['max_swing_deg']:.1f}° | {res['report']}"
                     )
                     if sim.auto_active:
                         sim.auto_active = False
 
-            # 4. 單執行緒同步渲染 3D 畫面 + HUD
+            # 4. 單執行緒同步渲染 3D 三視角畫面 + HUD + 慶祝橫幅
             viewport.render(sim)
 
-            # 5. 每 2 幀 (~30Hz) 協作刷新 Tkinter 面板
+            # 5. 每 2 幀 (~30Hz) 刷新大廳面板
             hud_counter += 1
             if panel is not None and hud_counter % 2 == 0:
                 panel.update_hud(sim.snapshot_telemetry())
@@ -270,6 +339,7 @@ def run(
             if remain > 0.001:
                 time.sleep(remain)
     finally:
+        profile.save(PROFILE_PATH)
         if sim.ctrl_log:
             n = sim.stop_and_save_recording(rec_out_path)
             print(f"record saved: {rec_out_path} steps={n}")
@@ -282,17 +352,18 @@ def run(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="高擬真台灣 / 日本夾娃娃機物理訓練模擬器 (MuJoCo)")
+    ap = argparse.ArgumentParser(description="catch_catch — 高擬真台灣 / 日本夾娃娃機模擬器")
     ap.add_argument("--headless", action="store_true", help="無介面驗證模式 (預設自動試玩)")
     ap.add_argument("--randomize", action="store_true", help="隨機抽取台主物理參數")
-    ap.add_argument("--machine", choices=list(MACHINES), default="ufo", help="選擇機台類型")
+    ap.add_argument("--machine", choices=list(MACHINES), default=None, help="選擇機台類型")
     ap.add_argument("--preset", choices=list(PRESETS), default=None, help="套用台主難度預設檔")
     ap.add_argument("--auto", action="store_true", help="自動瞄準並試玩一局")
     ap.add_argument("--cam", choices=list(CAMERA_PRESETS), default=None, help="初始鏡頭預設")
     ap.add_argument("--record", metavar="NPZ", default=None, help="錄製本局操作至 NPZ")
     ap.add_argument("--replay", metavar="NPZ", default=None, help="循環重播錄製檔 (按操作鍵可接管)")
-    ap.add_argument("--no-panel", action="store_true", help="僅開啟 3D 視窗，不開啟調台面板")
-    ap.add_argument("--single-view", action="store_true", help="啟動時採單視角 (預設開啟正面+左45°+右45°三視角同屏)")
+    ap.add_argument("--no-panel", action="store_true", help="僅開啟 3D 視窗，不開啟控制面板")
+    ap.add_argument("--single-view", action="store_true", help="啟動時採單視角 (預設開啟三視角同屏)")
+    ap.add_argument("--no-sound", action="store_true", help="靜音啟動")
     ap.add_argument("--seed", type=int, default=None, help="亂數種子 (方便重現實驗)")
     a = ap.parse_args()
 
@@ -312,6 +383,7 @@ def main() -> int:
         replay=a.replay,
         no_panel=a.no_panel,
         single_view=a.single_view,
+        no_sound=a.no_sound,
         seed=a.seed,
     )
 

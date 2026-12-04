@@ -166,6 +166,19 @@ class ClawSim:
         self.auto_fired = False
         self.auto_target = self.spec.auto_pick_xy
 
+        # 遊戲體驗強化: 音效/UI 事件佇列、30秒實戰倒數計時、3D 提示橫幅、清台自動補貨
+        self.events: List[str] = []
+        self.timer_enabled = False
+        self.timer_limit = 30.0
+        self.timer_left = self.timer_limit
+        self.timer_running = False
+        self.banner_text = ""
+        self.banner_kind = "info"  # "info" | "win" | "pity" | "clear"
+        self.banner_timer = 0.0
+        self._pending_refill_timer = 0.0
+        self._prev_state = State.IDLE
+        self._prev_stage2 = False
+
         # 初始化模型參數與姿勢 (讓爪子一開始就張開在頂部並穩定商品)
         self.apply_live_params()
         self.reset_scene(keep_metrics=True)
@@ -334,6 +347,11 @@ class ClawSim:
         self._prev_grab_btn = False
         self._prev_estop_btn = False
         self.auto_fired = False
+        self.timer_left = self.timer_limit
+        self.timer_running = False
+        self._pending_refill_timer = 0.0
+        self._prev_state = State.IDLE
+        self._prev_stage2 = False
 
         # 初始即令爪指張開 (無初始彈跳)
         open_rad = math.radians(self.params.claw_open_deg)
@@ -511,6 +529,22 @@ class ClawSim:
             pos, vel = target, 0.0
         return max(lo, min(hi, pos)), vel
 
+    def pop_events(self) -> List[str]:
+        """取出本幀產生的音效與提示事件並清空佇列."""
+        ev = list(self.events)
+        self.events.clear()
+        return ev
+
+    def set_banner(self, text: str, kind: str = "info", duration: float = 3.0) -> None:
+        self.banner_text = text
+        self.banner_kind = kind
+        self.banner_timer = duration
+
+    def set_timer_enabled(self, enabled: bool) -> None:
+        self.timer_enabled = bool(enabled)
+        self.timer_left = self.timer_limit
+        self.timer_running = False
+
     def step(
         self,
         ix: float = 0.0,
@@ -522,11 +556,37 @@ class ClawSim:
         p = self.params
         dt = self.dt
 
+        if self.banner_timer > 0.0:
+            self.banner_timer = max(0.0, self.banner_timer - dt)
+            if self.banner_timer == 0.0:
+                self.banner_text = ""
+
+        # 清台延遲自動補貨 (讓玩家看完慶祝後自動補滿商品)
+        if self._pending_refill_timer > 0.0:
+            self._pending_refill_timer -= dt
+            if self._pending_refill_timer <= 0.0 and self.fsm.s == State.IDLE:
+                self.reset_scene(keep_metrics=True)
+                self.set_banner("TABLE REFILLED! READY TO PLAY", kind="info", duration=2.5)
+
         # 邊緣觸發 (避免按住 Space 造成下爪瞬間馬上二收)
         grab_edge = grab and not self._prev_grab_btn
         estop_edge = estop and not self._prev_estop_btn
         self._prev_grab_btn = grab
         self._prev_estop_btn = estop
+
+        # 實戰 30 秒倒數計時 (開始操作搖桿後啟動，時間到自動下爪!)
+        if self.replay_data is None and not self.auto_active and self.timer_enabled and self.fsm.s == State.IDLE:
+            if abs(ix) > 0.05 or abs(iy) > 0.05:
+                self.timer_running = True
+            if self.timer_running:
+                self.timer_left = max(0.0, self.timer_left - dt)
+                if self.timer_left <= 0.0:
+                    grab_edge = True
+                    self.timer_running = False
+                    self.set_banner("TIME UP! AUTO DROP", kind="info", duration=1.8)
+        elif self.fsm.s != State.IDLE:
+            self.timer_running = False
+            self.timer_left = self.timer_limit
 
         # 重播接管檢查
         if self.replay_data is not None:
@@ -662,6 +722,19 @@ class ClawSim:
             carry_enabled=carry_enabled,
         )
 
+        # 狀態切換事件派發 (音效 + 3D 橫幅提示)
+        if self.fsm.s != self._prev_state:
+            if self.fsm.s == State.DESCEND:
+                self.events.append("pity" if self.fsm.pity_active else "drop")
+                if self.fsm.pity_active:
+                    self.set_banner("PITY MODE ACTIVE! MAX GRIP!", kind="pity", duration=3.0)
+            elif self.fsm.s == State.GRAB:
+                self.events.append("midair" if self.fsm.midair_grab_used else "grab")
+            self._prev_state = self.fsm.s
+        if self.fsm.stage2_active and not self._prev_stage2:
+            self.events.append("stage2")
+        self._prev_stage2 = self.fsm.stage2_active
+
         # 觸頂微震 + 內丟脈衝 (皆一併寫入 jolt_log 確保位元級確定性重播!)
         djz = dswx = dswy = 0.0
         if self.fsm.inward_toss_pending:
@@ -730,9 +803,20 @@ class ClawSim:
                 won_names=newly_won,
                 note=note,
             )
+            cleared = len(self.won_bodies) >= len(self.spec.prize_bodies)
+            if win:
+                self.events.append("win")
+                if cleared:
+                    self.set_banner("ALL CLEAR! REFILLING TABLE...", kind="clear", duration=2.2)
+                    self._pending_refill_timer = 1.6
+                else:
+                    self.set_banner(f"GET!! PRIZE WON! (+{len(newly_won)})", kind="win", duration=3.2)
+            else:
+                self.events.append("miss")
             result = {
                 "win": win,
                 "won_bodies": newly_won,
+                "cleared": cleared,
                 "err": err,
                 "max_swing_deg": self.play_max_swing_deg,
                 "note": note,
@@ -740,6 +824,10 @@ class ClawSim:
             }
             self.play_max_swing_deg = 0.0
             self.fsm.reset()
+            self._prev_state = State.IDLE
+            self._prev_stage2 = False
+            self.timer_left = self.timer_limit
+            self.timer_running = False
             return result
 
         return None
@@ -836,4 +924,11 @@ class ClawSim:
             "last_event": self.metrics.last_event,
             "replaying": self.replay_data is not None,
             "recording": self.ctrl_log is not None,
+            "timer_enabled": self.timer_enabled,
+            "timer_left": self.timer_left,
+            "timer_running": self.timer_running,
+            "banner_text": self.banner_text,
+            "banner_kind": self.banner_kind,
+            "remaining_prizes": len(self.spec.prize_bodies) - len(self.won_bodies),
+            "total_prizes": len(self.spec.prize_bodies),
         }
