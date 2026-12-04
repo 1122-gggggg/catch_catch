@@ -166,9 +166,14 @@ def _assets_xml() -> str:
   </asset>"""
 
 
-def _cabinet_shell_xml() -> str:
+def _cabinet_shell_xml(include_chute_pedestal: bool = True) -> str:
     """機台外框、燈條、真實碰撞玻璃四壁 (玻璃不阻擋視線但真實碰撞獎品)."""
-    return """    <!-- 機台外框與玻璃 (真實碰撞 contype=1 conaffinity=3) -->
+    pedestal = ""
+    if include_chute_pedestal:
+        pedestal = """      <!-- 底座圍板 (左前角預留洞口取物視窗，僅台灣洞口機台顯示) -->
+      <geom name="base_right" type="box" size="0.265 0.34 0.11" pos="0.115 0 0.11" material="cabinet_dark" contype="0" conaffinity="0"/>
+      <geom name="base_back_l" type="box" size="0.115 0.225 0.11" pos="-0.265 0.115 0.11" material="cabinet_dark" contype="0" conaffinity="0"/>"""
+    return f"""    <!-- 機台外框與玻璃 (真實碰撞 contype=1 conaffinity=3) -->
     <body name="cabinet_shell" pos="0 0 0">
       <!-- 四角鋁擠柱 -->
       <geom name="post_fl" type="box" size="0.015 0.015 0.46" pos="-0.395 -0.355 0.46" material="frame_alu" contype="0" conaffinity="0"/>
@@ -188,9 +193,7 @@ def _cabinet_shell_xml() -> str:
       <geom name="fixed_rail_f" type="cylinder" fromto="-0.37 -0.32 0.855 0.37 -0.32 0.855" size="0.007" material="chrome" contype="0" conaffinity="0"/>
       <geom name="fixed_rail_b" type="cylinder" fromto="-0.37 0.32 0.855 0.37 0.32 0.855" size="0.007" material="chrome" contype="0" conaffinity="0"/>
 
-      <!-- 底座圍板 (左前角預留洞口取物視窗) -->
-      <geom name="base_right" type="box" size="0.265 0.34 0.11" pos="0.115 0 0.11" material="cabinet_dark" contype="0" conaffinity="0"/>
-      <geom name="base_back_l" type="box" size="0.115 0.225 0.11" pos="-0.265 0.115 0.11" material="cabinet_dark" contype="0" conaffinity="0"/>
+{pedestal}
       <geom name="base_bottom" type="box" size="0.40 0.35 0.015" pos="0 0 0.015" material="cabinet_dark" contype="1" conaffinity="3"/>
 
       <!-- 四面實體碰撞玻璃 (低摩擦, 確保獎品不會穿牆飛出) -->
@@ -581,7 +584,7 @@ def build_machine_xml(machine: str, params: ClawParams | None = None) -> str:
     <light directional="true" pos="0.8 0.4 1.6" dir="-0.5 -0.2 -1" diffuse="0.35 0.38 0.44" castshadow="false"/>
     <geom name="room_floor" type="plane" size="4 4 0.1" pos="0 0 0" rgba="0.08 0.09 0.12 1" contype="0" conaffinity="0"/>
 
-{_cabinet_shell_xml()}
+{_cabinet_shell_xml(include_chute_pedestal=(spec.mode == "chute"))}
 
 {stage_and_prizes}
 
