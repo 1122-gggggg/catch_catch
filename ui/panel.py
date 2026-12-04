@@ -16,7 +16,13 @@ from sim.params import ClawParams, PRESETS
 
 
 SLIDER_GROUPS: List[Tuple[str, List[Tuple[str, str, float, float, float, str]]]] = [
-    ("1. 爪力 / 二段 / 放槍", [
+    ("1. 台主防禦機關 (防甩片 / 內丟 / 轉爪)", [
+        ("anti_swing", "防甩片強度 (0=無~1=死鎖)", 0.0, 1.0, 0.05, "{:.0%}"),
+        ("chute_cord_height", "洞口彈力繩高度 (m)", 0.015, 0.140, 0.005, "{:.3f} m"),
+        ("inward_toss", "內丟傾向 (往內拉回)", 0.0, 1.0, 0.05, "{:.0%}"),
+        ("claw_spin", "鋼索轉爪 (練看爪角)", 0.0, 1.0, 0.05, "{:.0%}"),
+    ]),
+    ("2. 爪力 / 二段 / 放槍", [
         ("grip_grab", "一段抓力 (N)", 0.50, 6.00, 0.05, "{:.2f} N"),
         ("grip_hold", "二段頂力 (N)", 0.10, 4.00, 0.05, "{:.2f} N"),
         ("stage2_height", "二段切換高度 (m)", 0.04, 0.55, 0.01, "{:.2f} m"),
@@ -24,26 +30,26 @@ SLIDER_GROUPS: List[Tuple[str, List[Tuple[str, str, float, float, float, str]]]]
         ("top_jolt", "觸頂微震強度", 0.0, 0.50, 0.02, "{:.2f}"),
         ("claw_bias", "偏爪 / 左右力差", -0.40, 0.40, 0.02, "{:+.2f}"),
     ]),
-    ("2. 天車與急停甩爪", [
+    ("3. 天車與急停甩爪", [
         ("gantry_vel", "天車極速 (m/s)", 0.15, 0.65, 0.01, "{:.2f}"),
         ("gantry_accel", "啟動加速度", 0.8, 6.0, 0.1, "{:.1f}"),
         ("estop_decel", "急停/反衝減速", 2.0, 16.0, 0.5, "{:.1f}"),
     ]),
-    ("3. 鋼索與甩爪擺幅", [
+    ("4. 鋼索與甩爪擺幅", [
         ("cable_max", "最大下放繩長 (m)", 0.20, 0.52, 0.01, "{:.2f} m"),
         ("cable_speed", "下放速度 (m/s)", 0.15, 0.60, 0.01, "{:.2f}"),
         ("swing_damping", "擺錘阻尼 (小=狂甩)", 0.0008, 0.030, 0.0004, "{:.4f}"),
     ]),
-    ("4. 爪套 / 商品 / 洞口擋板", [
+    ("5. 爪套 / 商品 / 洞口擋板", [
         ("claw_friction", "爪套摩擦係數 μ", 0.25, 1.35, 0.02, "{:.2f}"),
         ("toy_mass_scale", "商品重量倍率", 0.50, 2.00, 0.05, "{:.2f}x"),
         ("com_offset", "公仔盒重心偏移 (m)", 0.0, 0.032, 0.002, "{:.3f} m"),
-        ("baffle_height", "擋板高度 (cm)", 0.0, 0.18, 0.005, "{:.3f} m"),
+        ("baffle_height", "擋板高度 (m)", 0.0, 0.18, 0.005, "{:.3f} m"),
         ("floor_friction", "檯面/桿面摩擦 μ", 0.20, 1.10, 0.02, "{:.2f}"),
         ("ramp_tilt", "場地斜坡傾角 (°)", -12.0, 12.0, 0.5, "{:+.1f}°"),
         ("bridge_gap", "橋桿內距 (m,橋台)", 0.105, 0.165, 0.002, "{:.3f} m"),
     ]),
-    ("5. 爪角速度與保夾", [
+    ("6. 爪角速度與保夾", [
         ("claw_open_deg", "張開角度 (°)", -34.0, -10.0, 1.0, "{:.0f}°"),
         ("claw_close_deg", "閉合角度 (°)", 0.0, 24.0, 1.0, "{:.0f}°"),
         ("claw_close_speed", "閉合速度 (°/s)", 35.0, 200.0, 5.0, "{:.0f}°/s"),
@@ -134,8 +140,15 @@ class ControlPanel:
 
         row_p = ttk.Frame(ctrl, style="Card.TFrame")
         row_p.pack(fill="x", pady=(0, 4))
-        for pkey, short in [("kind", "良心台"), ("standard", "標準技術"), ("hell", "摸摸地獄"), ("whip", "甩爪專練"), ("jp_ufo", "日系雙爪")]:
-            ttk.Button(row_p, text=short, width=7, command=lambda k=pkey: self.on_action("preset", k)).pack(side="left", padx=1)
+        for pkey, short in [
+            ("kind", "良心"),
+            ("standard", "標準"),
+            ("anti_whip", "防甩高擋"),
+            ("hell", "魔鬼台"),
+            ("whip", "純甩爪"),
+            ("jp_ufo", "日系"),
+        ]:
+            ttk.Button(row_p, text=short, width=6, command=lambda k=pkey: self.on_action("preset", k)).pack(side="left", padx=1)
 
         row_c = ttk.Frame(ctrl, style="Card.TFrame")
         row_c.pack(fill="x", pady=(0, 4))
@@ -157,9 +170,11 @@ class ControlPanel:
         self.var_pity = tk.BooleanVar(value=params.pity_enabled)
         self.var_midair = tk.BooleanVar(value=params.allow_midair_grab)
         self.var_aim = tk.BooleanVar(value=params.aim_assist)
-        ttk.Checkbutton(row_chk, text="啟用保夾", variable=self.var_pity, command=self._on_check_change).pack(side="left", padx=(0, 8))
-        ttk.Checkbutton(row_chk, text="允許二收(空中抓)", variable=self.var_midair, command=self._on_check_change).pack(side="left", padx=(0, 8))
-        ttk.Checkbutton(row_chk, text="瞄準輔助線(L)", variable=self.var_aim, command=self._on_check_change).pack(side="left")
+        self.var_cord = tk.BooleanVar(value=params.chute_cord)
+        ttk.Checkbutton(row_chk, text="保夾", variable=self.var_pity, command=self._on_check_change).pack(side="left", padx=(0, 6))
+        ttk.Checkbutton(row_chk, text="二收", variable=self.var_midair, command=self._on_check_change).pack(side="left", padx=(0, 6))
+        ttk.Checkbutton(row_chk, text="瞄準線(L)", variable=self.var_aim, command=self._on_check_change).pack(side="left", padx=(0, 6))
+        ttk.Checkbutton(row_chk, text="洞口彈力繩", variable=self.var_cord, command=self._on_check_change).pack(side="left")
 
         # --- 可捲動參數滑桿區 ---
         outer = ttk.Frame(self.root)
@@ -253,6 +268,7 @@ class ControlPanel:
         self.params.pity_enabled = bool(self.var_pity.get())
         self.params.allow_midair_grab = bool(self.var_midair.get())
         self.params.aim_assist = bool(self.var_aim.get())
+        self.params.chute_cord = bool(self.var_cord.get())
         self.on_param_change()
 
     def bind_params(self, params: ClawParams, machine: str) -> None:
@@ -269,6 +285,7 @@ class ControlPanel:
             self.var_pity.set(bool(self.params.pity_enabled))
             self.var_midair.set(bool(self.params.allow_midair_grab))
             self.var_aim.set(bool(self.params.aim_assist))
+            self.var_cord.set(bool(self.params.chute_cord))
             for attr, var in self._vars.items():
                 v = float(getattr(self.params, attr))
                 var.set(v)

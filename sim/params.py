@@ -16,8 +16,8 @@ from typing import Dict, Tuple
 @dataclass
 class ClawParams:
     # 1. 一段/二段爪力 + 途中放槍 + 觸頂微震
-    grip_grab: float = 2.60         # 一段爪力 (指尖有效力 N: 抓取 + 初始起吊)
-    grip_hold: float = 0.65         # 二段爪力 (指尖有效力 N: 上升轉弱/觸頂保持, 會對抗回彈彈簧而鬆脫)
+    grip_grab: float = 2.55         # 一段爪力 (指尖有效力 N: 抓取 + 初始起吊)
+    grip_hold: float = 0.50         # 二段爪力 (指尖有效力 N: 上升轉弱/觸頂保持, 會對抗回彈彈簧而鬆脫)
     claw_bias: float = 0.0          # 左右/單爪偏力 (-0.4~+0.4, 模擬歪爪或日系雙爪不均)
     stage2_height: float = 0.16     # 離地起吊超過此高度(m)切二段爪力 (>=0.55 等同觸頂才切)
     top_jolt: float = 0.22          # 觸頂微震強度 (0=無, 0.3=明顯抖落弱夾)
@@ -61,6 +61,13 @@ class ClawParams:
     allow_midair_grab: bool = True  # 允許二收 (下爪途中再按 Space 立即收爪)
     aim_assist: bool = True         # 顯示地面垂直瞄準十字輔助線 (訓練模式)
 
+    # 9. 台主防禦機關 (高難度技術訓練專用!)
+    anti_swing: float = 0.0         # 防甩片強度 (0.0=無防甩片自由甩±42° ~ 1.0=重度防甩片鎖至±6°)
+    chute_cord: bool = False        # 洞口彈力繩 / 門檻橫桿 (跨過洞口中段, 碰撞會彈回檯面!)
+    chute_cord_height: float = 0.055  # 彈力繩高於檯面高度 (m, 預設 5.5cm)
+    inward_toss: float = 0.0        # 內丟傾向 (0.0=無 ~ 1.0=強內丟, 觸頂/切二段時往機台內側微拉)
+    claw_spin: float = 0.25         # 鋼索自然轉爪 (0.0=固定角度 ~ 1.0=下爪/上升時明顯旋轉, 練看爪角!)
+
     # 相容舊欄位別名 (供既有腳本/測試讀取)
     @property
     def grip_weak(self) -> float:
@@ -98,10 +105,11 @@ PRESETS: Dict[str, Tuple[str, Dict[str, float | int | bool]]] = {
     "standard": (
         "台灣標準技術台",
         dict(
-            grip_grab=2.60, grip_hold=0.65, stage2_height=0.16, top_jolt=0.22,
+            grip_grab=2.55, grip_hold=0.50, stage2_height=0.16, top_jolt=0.22,
             release_prob=0.04, gantry_vel=0.38, gantry_accel=2.8, estop_decel=9.5,
-            swing_damping=0.003, claw_friction=0.85, baffle_height=0.065,
+            swing_damping=0.003, claw_friction=0.82, baffle_height=0.065,
             floor_friction=0.55, claw_close_speed=100.0, pity_after=8, pity_grip=4.6,
+            anti_swing=0.0, chute_cord=False, inward_toss=0.15, claw_spin=0.25, ramp_tilt=0.0,
         ),
     ),
     "kind": (
@@ -111,24 +119,39 @@ PRESETS: Dict[str, Tuple[str, Dict[str, float | int | bool]]] = {
             release_prob=0.0, gantry_vel=0.34, gantry_accel=2.4, estop_decel=7.0,
             swing_damping=0.006, claw_friction=1.05, baffle_height=0.035,
             floor_friction=0.45, claw_close_speed=115.0, pity_after=5, pity_grip=5.2,
+            anti_swing=0.0, chute_cord=False, inward_toss=0.0, claw_spin=0.0, ramp_tilt=0.0,
+        ),
+    ),
+    "anti_whip": (
+        "防甩高擋技術台 (含防甩片+彈力繩)",
+        dict(
+            grip_grab=2.50, grip_hold=0.42, stage2_height=0.14, top_jolt=0.25,
+            release_prob=0.05, gantry_vel=0.38, gantry_accel=2.8, estop_decel=9.5,
+            swing_damping=0.004, claw_friction=0.72, baffle_height=0.100,
+            floor_friction=0.65, claw_close_speed=95.0, pity_after=10, pity_grip=4.5,
+            anti_swing=0.75, chute_cord=True, chute_cord_height=0.055,
+            inward_toss=0.45, claw_spin=0.45, ramp_tilt=-1.5,
         ),
     ),
     "hell": (
-        "台灣摸摸地獄台 (弱爪高擋板)",
+        "台灣惡魔魔鬼台 (重防甩+摸摸+內丟)",
         dict(
             grip_grab=1.55, grip_hold=0.25, stage2_height=0.08, top_jolt=0.35,
             release_prob=0.14, gantry_vel=0.42, gantry_accel=3.4, estop_decel=11.0,
-            swing_damping=0.0025, claw_friction=0.42, baffle_height=0.115,
+            swing_damping=0.005, claw_friction=0.40, baffle_height=0.125,
             floor_friction=0.80, claw_close_speed=75.0, pity_after=15, pity_grip=4.2,
+            anti_swing=0.90, chute_cord=True, chute_cord_height=0.065,
+            inward_toss=0.75, claw_spin=0.65, ramp_tilt=-3.0,
         ),
     ),
     "whip": (
-        "甩爪專練台 (極低阻尼高急停)",
+        "甩爪專練台 (無防甩極低阻尼)",
         dict(
-            grip_grab=2.75, grip_hold=0.60, stage2_height=0.18, top_jolt=0.20,
+            grip_grab=2.70, grip_hold=0.48, stage2_height=0.18, top_jolt=0.20,
             release_prob=0.02, gantry_vel=0.46, gantry_accel=4.0, estop_decel=14.0,
             swing_damping=0.0012, claw_friction=0.85, baffle_height=0.07,
             floor_friction=0.40, claw_close_speed=110.0, pity_after=10, pity_grip=4.6,
+            anti_swing=0.0, chute_cord=False, inward_toss=0.0, claw_spin=0.20, ramp_tilt=0.0,
         ),
     ),
     "jp_ufo": (
@@ -139,6 +162,7 @@ PRESETS: Dict[str, Tuple[str, Dict[str, float | int | bool]]] = {
             swing_damping=0.015, claw_friction=0.60, baffle_height=0.0,
             floor_friction=0.55, claw_open_deg=-28.0, claw_close_deg=12.0,
             claw_close_speed=85.0, pity_enabled=False,
+            anti_swing=0.50, chute_cord=False, inward_toss=0.0, claw_spin=0.0, ramp_tilt=0.0,
         ),
     ),
 }
@@ -159,6 +183,9 @@ RANDOMIZE = {
     "baffle_height": (0.02, 0.12),
     "floor_friction": (0.30, 0.85),
     "claw_close_speed": (65.0, 140.0),
+    "anti_swing": (0.0, 0.85),
+    "inward_toss": (0.0, 0.65),
+    "claw_spin": (0.0, 0.60),
 }
 
 

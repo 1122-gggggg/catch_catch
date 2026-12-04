@@ -18,9 +18,10 @@ python main.py --machine hook         # 日本 UFO 雙爪 D-環掛鉤台 (Hook)
 
 ```bash
 python main.py --preset kind          # 良心新手台 (好抓練習)
-python main.py --preset standard      # 台灣標準技術台 (一段強、二段弱)
-python main.py --preset hell          # 台灣摸摸地獄台 (弱爪、舊滑爪套、高擋板、高放槍)
-python main.py --preset whip          # 甩爪專練台 (極低阻尼、高急停減速)
+python main.py --preset standard      # 台灣標準技術台 (一段抓起、二段自然滑落)
+python main.py --preset anti_whip     # 防甩高擋技術台 (75%防甩片 + 洞口彈力繩 + 高擋板 + 內丟 + 轉爪)
+python main.py --preset hell          # 台灣惡魔魔鬼台 (90%重防甩 + 摸摸爪 + 彈力繩 + 強內丟 + 倒斜)
+python main.py --preset whip          # 甩爪專練台 (無防甩、極低阻尼、高急停減速)
 python main.py --randomize            # 隨機抽取台主設定 (Domain Randomization)
 python main.py --cam side             # 初始鏡頭: front | side | top | chute
 python main.py --record demo.npz      # 錄製操作 (含物理參數與狀態)

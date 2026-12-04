@@ -143,6 +143,8 @@ def _assets_xml() -> str:
     <material name="glass_back" rgba="0.14 0.18 0.26 0.85"/>
     <material name="baffle_acrylic" rgba="0.55 0.88 1.0 0.32"/>
     <material name="baffle_trim" rgba="1.0 0.65 0.12 0.95"/>
+    <material name="anti_swing_flap" rgba="0.96 0.28 0.14 0.72"/>
+    <material name="cord_neon" rgba="1.0 0.22 0.62 0.96" emission="0.25"/>
     <material name="chute_dark" rgba="0.07 0.08 0.10 1"/>
     <material name="sensor_glow" rgba="0.15 0.95 0.45 0.85" emission="0.7"/>
     <material name="gantry_body" rgba="0.18 0.20 0.26 1" specular="0.5"/>
@@ -242,6 +244,12 @@ def _taiwan_chute_deck_xml(p: ClawParams) -> str:
             rgba="1.0 0.65 0.12 {b_alpha:.2f}" contype="0" conaffinity="0"/>
       <geom name="baffle_trim_y" type="box" size="0.116 0.005 0.0035" pos="-0.265 -0.110 {0.24 + bh:.4f}"
             rgba="1.0 0.65 0.12 {b_alpha:.2f}" contype="0" conaffinity="0"/>
+
+      <!-- 洞口彈力繩 / 門檻橫桿 (跨過洞口中段, 撞擊回彈模擬實機彈跳線; 可即時開關) -->
+      <geom name="chute_cord" type="capsule" size="0.0055 0.112" pos="-0.265 -0.185 {0.24 + p.chute_cord_height if p.chute_cord else -0.50:.4f}"
+            euler="0 90 0" rgba="1.0 0.22 0.62 {0.96 if p.chute_cord else 0.0:.2f}"
+            friction="0.70 0.05 0.02" solref="-3200 -42" solimp="0.9 0.95 0.004"
+            contype="{1 if p.chute_cord else 0}" conaffinity="{3 if p.chute_cord else 0}"/>
     </body>"""
 
 
@@ -310,15 +318,26 @@ def _gantry_and_claw_xml(claw_type: str, p: ClawParams) -> Tuple[str, str]:
         <geom name="carriage_trim" type="box" size="0.045 0.012 0.006" pos="0 -0.038 -0.005" material="gantry_yellow" contype="0" conaffinity="0"/>
         <site name="pulley_site" pos="0 0 -0.027" size="0.004" rgba="0.8 0.8 0.8 0"/>
 
-        <!-- 甩爪單擺節點 (低 armature 確保真實擺動慣量與週期) -->
+        <!-- 3D 可視防甩片 (4片式防甩膠條/壓克力通道，強度越大夾越緊並鎖住擺角) -->
+        <geom name="anti_swing_l" type="box" size="0.003 0.034 0.045" pos="-0.038 0 -0.072"
+              rgba="0.96 0.28 0.14 0.0" contype="0" conaffinity="0"/>
+        <geom name="anti_swing_r" type="box" size="0.003 0.034 0.045" pos="0.038 0 -0.072"
+              rgba="0.96 0.28 0.14 0.0" contype="0" conaffinity="0"/>
+        <geom name="anti_swing_f" type="box" size="0.034 0.003 0.045" pos="0 -0.038 -0.072"
+              rgba="0.96 0.28 0.14 0.0" contype="0" conaffinity="0"/>
+        <geom name="anti_swing_b" type="box" size="0.034 0.003 0.045" pos="0 0.038 -0.072"
+              rgba="0.96 0.28 0.14 0.0" contype="0" conaffinity="0"/>
+
+        <!-- 甩爪單擺節點 (低 armature 確保真實擺動慣量與週期; 防甩片會動態縮限 range 並加重阻尼) -->
         <body name="swing" pos="0 0 -0.027">
           <joint name="swing_x" type="hinge" axis="1 0 0" range="-42 42" damping="{sd:.5f}" armature="0.0001"/>
           <joint name="swing_y" type="hinge" axis="0 1 0" range="-42 42" damping="{sd:.5f}" armature="0.0001"/>
           <geom name="pulley_vis" type="cylinder" size="0.012 0.006" mass="0.005" material="chrome" contype="0" conaffinity="0"/>
 
-          <!-- 伸縮鋼索滑塊 (待機 jz=0 時爪座在 z=0.688, 爪尖離地 29cm) -->
+          <!-- 伸縮鋼索滑塊 + Z軸自然轉爪關節 (待機 jz=0 時爪座在 z=0.688, 爪尖離地 29cm) -->
           <body name="claw_hub" pos="0 0 -0.14">
             <joint name="jz" type="slide" axis="0 0 -1" range="0 0.56" damping="2.5" armature="0.005"/>
+            <joint name="claw_yaw" type="hinge" axis="0 0 1" limited="false" damping="0.012" armature="0.0004"/>
             <site name="hub_top_site" pos="0 0 0.028" size="0.004" rgba="0.8 0.8 0.8 0"/>
             <site name="claw_tip_ref" pos="0 0 -0.145" size="0.004" rgba="1 0 0 0"/>
             <geom name="hub_coil" type="cylinder" size="0.024 0.026" mass="0.16" material="chrome" contype="2" conaffinity="1"/>

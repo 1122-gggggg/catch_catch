@@ -57,6 +57,7 @@ class ClawFSM:
         self.midair_grab_used = False   # 本局是否使用了二收 (空中收爪)
         self.midair_released = False    # 本局是否發生途中放槍
         self.top_jolt_pending = False   # 觸頂瞬間觸發一次微震脈衝 (由 engine 消費)
+        self.inward_toss_pending = False  # 切二段瞬間觸發一次內丟脈衝 (由 engine 消費)
 
     def reset(self) -> None:
         self.s = State.IDLE
@@ -67,6 +68,7 @@ class ClawFSM:
         self.midair_grab_used = False
         self.midair_released = False
         self.top_jolt_pending = False
+        self.inward_toss_pending = False
 
     def is_player_movable(self) -> bool:
         """真實機台僅在待機階段允許玩家移動天車 (下爪後鎖定水平移動)."""
@@ -129,6 +131,7 @@ class ClawFSM:
                 self.midair_grab_used = False
                 self.midair_released = False
                 self.top_jolt_pending = False
+                self.inward_toss_pending = False
                 self._go(State.DESCEND)
 
         elif self.s == State.DESCEND:
@@ -150,6 +153,8 @@ class ClawFSM:
             # 台灣機台核心特性: 上升超過 stage2_height 時由一段抓力切為二段弱爪力
             if not self.pity_active and not self.stage2_active and lifted >= p.stage2_height:
                 self.stage2_active = True
+                if p.inward_toss > 0.01:
+                    self.inward_toss_pending = True
 
             # 途中放槍判定 (僅高於 release_height 且非保夾時)
             if (

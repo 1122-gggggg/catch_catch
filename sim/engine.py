@@ -93,14 +93,17 @@ class ClawSim:
         self.jz_id = self._jid("jz")
         self.swx_id = self._jid("swing_x")
         self.swy_id = self._jid("swing_y")
+        self.yaw_id = self._jid("claw_yaw")
         self.qx_adr = int(self.model.jnt_qposadr[self.jx_id])
         self.qy_adr = int(self.model.jnt_qposadr[self.jy_id])
         self.qz_adr = int(self.model.jnt_qposadr[self.jz_id])
         self.swx_qadr = int(self.model.jnt_qposadr[self.swx_id])
         self.swy_qadr = int(self.model.jnt_qposadr[self.swy_id])
+        self.yaw_qadr = int(self.model.jnt_qposadr[self.yaw_id])
         self.swx_dadr = int(self.model.jnt_dofadr[self.swx_id])
         self.swy_dadr = int(self.model.jnt_dofadr[self.swy_id])
         self.jz_dadr = int(self.model.jnt_dofadr[self.jz_id])
+        self.yaw_dadr = int(self.model.jnt_dofadr[self.yaw_id])
 
         self.claw_jids = [self._jid(f"claw{i}") for i in range(self.n_fingers)]
         self.claw_qadrs = [int(self.model.jnt_qposadr[j]) for j in self.claw_jids]
@@ -185,10 +188,56 @@ class ClawSim:
             if gid >= 0:
                 self.model.geom_friction[gid] = [max(0.1, p.claw_friction), 0.05, 0.02]
 
-        # 2. 擺錘阻尼 (甩爪幅度)
-        sd = max(0.0005, p.swing_damping)
-        self.model.dof_damping[self.swx_dadr] = sd
-        self.model.dof_damping[self.swy_dadr] = sd
+        # 2. 擺錘阻尼 + 防甩片 (動態縮限擺角 range + 加重防甩橡膠阻尼 + 顯示 3D 防甩片)
+        anti = max(0.0, min(1.0, float(p.anti_swing)))
+        max_sw_deg = 42.0 - 36.5 * anti   # 0.0 -> ±42°, 0.75 -> ±14.6°, 1.0 -> ±5.5°
+        max_sw_rad = math.radians(max_sw_deg)
+        self.model.jnt_range[self.swx_id] = [-max_sw_rad, max_sw_rad]
+        self.model.jnt_range[self.swy_id] = [-max_sw_rad, max_sw_rad]
+        eff_sd = max(0.0005, p.swing_damping) + 0.055 * (anti * anti)
+        self.model.dof_damping[self.swx_dadr] = eff_sd
+        self.model.dof_damping[self.swy_dadr] = eff_sd
+
+        # 3D 防甩片視覺更新 (四片紅橘防甩膠條隨強度夾緊鋼索)
+        fl, fr = self._gid("anti_swing_l"), self._gid("anti_swing_r")
+        ff_id, fb = self._gid("anti_swing_f"), self._gid("anti_swing_b")
+        if fl >= 0 and fr >= 0 and ff_id >= 0 and fb >= 0:
+            if anti < 0.03:
+                for g in (fl, fr, ff_id, fb):
+                    self.model.geom_rgba[g][3] = 0.0
+            else:
+                gap = 0.044 - 0.030 * anti
+                half_h = 0.025 + 0.032 * anti
+                zc = -0.028 - half_h
+                alpha = 0.45 + 0.35 * anti
+                self.model.geom_pos[fl] = [-gap, 0.0, zc]
+                self.model.geom_pos[fr] = [gap, 0.0, zc]
+                self.model.geom_pos[ff_id] = [0.0, -gap, zc]
+                self.model.geom_pos[fb] = [0.0, gap, zc]
+                for g in (fl, fr):
+                    self.model.geom_size[g] = [0.003, gap, half_h]
+                    self.model.geom_rgba[g][3] = alpha
+                for g in (ff_id, fb):
+                    self.model.geom_size[g] = [gap, 0.003, half_h]
+                    self.model.geom_rgba[g][3] = alpha
+
+        # 2b. 鋼索自然轉爪阻尼 (claw_spin=0 時鎖穩不轉, >0 時隨鋼索捲動自然旋轉)
+        self.model.dof_damping[self.yaw_dadr] = 0.85 if p.claw_spin <= 0.01 else 0.010
+
+        # 2c. 洞口彈力繩 / 門檻橫桿 (跨過洞口中段, 撞到會彈回!)
+        cord_gid = self._gid("chute_cord")
+        if cord_gid >= 0:
+            if p.chute_cord:
+                ch = max(0.01, min(0.15, float(p.chute_cord_height)))
+                self.model.geom_pos[cord_gid][2] = 0.24 + ch
+                self.model.geom_contype[cord_gid] = 1
+                self.model.geom_conaffinity[cord_gid] = 3
+                self.model.geom_rgba[cord_gid][3] = 0.96
+            else:
+                self.model.geom_pos[cord_gid][2] = -0.50
+                self.model.geom_contype[cord_gid] = 0
+                self.model.geom_conaffinity[cord_gid] = 0
+                self.model.geom_rgba[cord_gid][3] = 0.0
 
         # 3. 台面 / 桿面摩擦
         ff = max(0.12, p.floor_friction)
@@ -503,6 +552,10 @@ class ClawSim:
                 self.data.qvel[self.jz_dadr] += djz
                 self.data.qvel[self.swx_dadr] += dswx
                 self.data.qvel[self.swy_dadr] += dswy
+            if self.params.claw_spin > 0.01:
+                self.data.qfrc_applied[self.yaw_dadr] = 0.022 * self.params.claw_spin * float(self.data.qvel[self.jz_dadr])
+            else:
+                self.data.qfrc_applied[self.yaw_dadr] = 0.0
             mujoco.mj_step(self.model, self.data)
             self.replay_step += 1
             self.steps += 1
@@ -609,18 +662,37 @@ class ClawSim:
             carry_enabled=carry_enabled,
         )
 
-        # 觸頂微震脈衝 (模擬真實機台上升撞擊上限微動開關時把弱爪商品震落)
+        # 觸頂微震 + 內丟脈衝 (皆一併寫入 jolt_log 確保位元級確定性重播!)
+        djz = dswx = dswy = 0.0
+        if self.fsm.inward_toss_pending:
+            self.fsm.inward_toss_pending = False
+            if self.spec.mode == "chute" and p.inward_toss > 0.01:
+                # 右手定則: swx > 0 往 +Y (內), swy < 0 往 +X (內), 遠離左前洞口 (-X,-Y)
+                kick = p.inward_toss * 1.45
+                dswx += kick * 0.75
+                dswy -= kick
         if self.fsm.top_jolt_pending:
             self.fsm.top_jolt_pending = False
             jolt = p.top_jolt
-            djz = jolt * 0.45
-            dswx = self.rng.uniform(-1.0, 1.0) * jolt * 1.6
-            dswy = self.rng.uniform(-1.0, 1.0) * jolt * 1.6
+            djz += jolt * 0.45
+            dswx += self.rng.uniform(-1.0, 1.0) * jolt * 1.6
+            dswy += self.rng.uniform(-1.0, 1.0) * jolt * 1.6
+            if self.spec.mode == "chute" and p.inward_toss > 0.01:
+                dswx += p.inward_toss * 0.65
+                dswy -= p.inward_toss * 0.85
+
+        if djz != 0.0 or dswx != 0.0 or dswy != 0.0:
             self.data.qvel[self.jz_dadr] += djz
             self.data.qvel[self.swx_dadr] += dswx
             self.data.qvel[self.swy_dadr] += dswy
             if self.jolt_log is not None and self.ctrl_log is not None:
                 self.jolt_log.append((len(self.ctrl_log), djz, dswx, dswy))
+
+        # 鋼索自然轉爪扭力 (下放/回捲時依速度輕柔旋轉 Z 軸, 模擬編織鋼索扭轉)
+        if p.claw_spin > 0.01:
+            self.data.qfrc_applied[self.yaw_dadr] = 0.022 * p.claw_spin * float(self.data.qvel[self.jz_dadr])
+        else:
+            self.data.qfrc_applied[self.yaw_dadr] = 0.0
 
         self.cable_prev = cable_z
 
@@ -739,6 +811,7 @@ class ClawSim:
 
     def snapshot_telemetry(self) -> Dict[str, object]:
         sx, sy, sm = self.swing_angles_deg()
+        yaw_deg = math.degrees(float(self.data.qpos[self.yaw_qadr])) % 360.0
         p = self.params
         return {
             "machine": self.machine,
@@ -749,6 +822,9 @@ class ClawSim:
             "swing_x": sx,
             "swing_y": sy,
             "swing_mag": sm,
+            "yaw_deg": yaw_deg,
+            "anti_swing_pct": int(round(p.anti_swing * 100)),
+            "chute_cord": p.chute_cord,
             "tries": self.metrics.tries,
             "wins": self.metrics.wins,
             "win_rate": 100.0 * self.metrics.win_rate,

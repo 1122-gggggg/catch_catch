@@ -260,8 +260,15 @@ class ClawViewport:
             mujoco.mjtFont.mjFONT_NORMAL, mujoco.mjtGridPos.mjGRID_TOPLEFT, vp, tl_l, tl_r, self.con
         )
 
-        tr_l = "Grip\nSwing\nCable"
-        tr_r = f"{tele['grip_n']:.2f} N\n{tele['swing_mag']:.1f} deg\n{tele['cable_cm']:.1f} cm"
+        tr_l = "Grip\nSwing\nCable\nAntiSw\nClawYaw"
+        cord_tag = " +CORD" if tele.get("chute_cord") else ""
+        tr_r = (
+            f"{tele['grip_n']:.2f} N\n"
+            f"{tele['swing_mag']:.1f} deg\n"
+            f"{tele['cable_cm']:.1f} cm\n"
+            f"{tele['anti_swing_pct']}%{cord_tag}\n"
+            f"{tele['yaw_deg']:.0f} deg"
+        )
         mujoco.mjr_overlay(
             mujoco.mjtFont.mjFONT_NORMAL, mujoco.mjtGridPos.mjGRID_TOPRIGHT, vp, tr_l, tr_r, self.con
         )

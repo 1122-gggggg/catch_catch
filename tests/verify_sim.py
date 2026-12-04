@@ -44,18 +44,50 @@ def test_claw_symmetry() -> None:
 
 
 def test_whip_swing() -> None:
-    sim = ClawSim(machine="ufo", preset="whip", seed=1)
-    # 連續左右反推激發真實甩爪
-    max_sw = 0.0
-    for step in range(900):
-        t = step * sim.dt
-        ix = 1.0 if (t < 0.35 or 0.70 <= t < 1.05) else -1.0
-        estop = 1.05 <= t < 1.15
-        sim.step(ix=0.0 if estop else ix, iy=0.0, grab=False, estop=estop)
-        _, _, mag = sim.swing_angles_deg()
-        max_sw = max(max_sw, mag)
-    assert max_sw >= 15.0, f"Swing too weak: {max_sw:.1f} deg"
-    print(f"[PASS] 2. Real whip-claw pendulum swing verified (peak={max_sw:.1f} deg)")
+    def run_whip(anti_swing: float) -> float:
+        sim = ClawSim(machine="ufo", preset="whip", seed=1)
+        sim.params.anti_swing = anti_swing
+        sim.apply_live_params()
+        max_sw = 0.0
+        for step in range(900):
+            t = step * sim.dt
+            ix = 1.0 if (t < 0.35 or 0.70 <= t < 1.05) else -1.0
+            estop = 1.05 <= t < 1.15
+            sim.step(ix=0.0 if estop else ix, iy=0.0, grab=False, estop=estop)
+            _, _, mag = sim.swing_angles_deg()
+            max_sw = max(max_sw, mag)
+        return max_sw
+
+    sw_free = run_whip(0.0)
+    sw_mid = run_whip(0.75)
+    sw_hard = run_whip(1.0)
+    print(f"    whip swing -> free(0%)={sw_free:.1f}deg, anti_swing(75%)={sw_mid:.1f}deg, anti_swing(100%)={sw_hard:.1f}deg")
+    assert sw_free >= 30.0, f"Free swing too weak: {sw_free:.1f}"
+    assert sw_mid <= 17.0 and sw_mid < sw_free * 0.5, f"75% anti-swing ineffective: {sw_mid:.1f}"
+    assert sw_hard <= 7.5 and sw_hard < sw_mid, f"100% anti-swing ineffective: {sw_hard:.1f}"
+    print("[PASS] 2. Whip-claw swing + anti-swing flap (防甩片) attenuation verified!")
+
+
+def test_defense_mechanisms() -> None:
+    # 洞口彈力繩 + 內丟 + 鋼索轉爪驗證
+    sim = ClawSim(machine="ufo", preset="anti_whip", seed=7)
+    cord_gid = sim._gid("chute_cord")
+    assert sim.model.geom_contype[cord_gid] == 1, "chute_cord should be colliding when enabled"
+    assert sim.model.geom_pos[cord_gid][2] > 0.25, "chute_cord should sit above chute deck"
+
+    yaw0 = float(sim.data.qpos[sim.yaw_qadr])
+    sim.step(grab=True)
+    for _ in range(600):
+        sim.step(grab=False)
+    yaw1 = float(sim.data.qpos[sim.yaw_qadr])
+    dyaw = abs(math.degrees(yaw1 - yaw0))
+    assert dyaw > 2.0, f"Claw spin did not rotate claw_yaw: {dyaw:.2f} deg"
+
+    # 關閉彈力繩應立即取消碰撞
+    sim.params.chute_cord = False
+    sim.apply_live_params()
+    assert sim.model.geom_contype[cord_gid] == 0
+    print(f"[PASS] 11. Chute cord + inward toss + claw spin ({dyaw:.1f} deg) verified!")
 
 
 def test_real_grab_carry_and_chute_win() -> None:
@@ -241,4 +273,5 @@ if __name__ == "__main__":
     test_hot_params()
     test_all_six_machines_and_replay()
     test_glfw_viewport_stability()
+    test_defense_mechanisms()
     print("\nALL REAL-PHYSICS VERIFICATION TESTS PASSED!")
