@@ -571,14 +571,14 @@ class ClawSim:
             self.claw_cmd_deg += math.copysign(max_ddeg, diff)
 
         cmd_rad = math.radians(self.claw_cmd_deg)
-        tau_base = max(0.04, grip_force_n * CLAW_LEVER_ARM)
+        tau_base = max(0.005, grip_force_n * CLAW_LEVER_ARM)
         bias = max(-0.45, min(0.45, p.claw_bias))
         for i, aid in enumerate(self.claw_aids):
             if self.n_fingers == 2:
                 mult = (1.0 + bias) if i == 0 else (1.0 - bias)
             else:
                 mult = (1.0 + bias) if i == 0 else (1.0 - 0.5 * bias)
-            tau_i = max(0.03, tau_base * mult)
+            tau_i = max(0.004, tau_base * mult)
             self.model.actuator_forcerange[aid] = [-tau_i, tau_i]
             self.data.ctrl[3 + i] = cmd_rad
 

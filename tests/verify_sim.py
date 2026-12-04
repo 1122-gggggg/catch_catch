@@ -82,20 +82,38 @@ def test_real_grab_carry_and_chute_win() -> None:
 
 
 def test_stage2_weak_grip_difference() -> None:
-    sim = ClawSim(machine="ufo", preset="hell", seed=7)
-    sim.auto_active = True
-    sim.auto_target = (0.06, -0.02)
-    bear_bid = mujoco.mj_name2id(sim.model, mujoco.mjtObj.mjOBJ_BODY, "plush_bear")
-    peak_z = 0.0
-    res = None
+    # 1. 台灣標準技術台: 一段可抓起離地, 切二段弱爪力因回彈彈簧自然滑落 (不能無腦直夾出貨)
+    sim_std = ClawSim(machine="ufo", preset="standard", seed=7)
+    sim_std.auto_active = True
+    sim_std.auto_target = (0.06, -0.02)
+    bear_bid = mujoco.mj_name2id(sim_std.model, mujoco.mjtObj.mjOBJ_BODY, "plush_bear")
+    peak_z_std = 0.0
+    res_std = None
     for _ in range(9000):
-        res = sim.step()
-        peak_z = max(peak_z, float(sim.data.xpos[bear_bid][2]))
-        if res is not None:
+        res_std = sim_std.step()
+        peak_z_std = max(peak_z_std, float(sim_std.data.xpos[bear_bid][2]))
+        if res_std is not None:
             break
-    print(f"    hell ufo -> peak_z={peak_z:.3f}m, win={res['win'] if res else None}, note={res['note'] if res else None}")
-    assert res is not None and not res["win"], "Hell preset should not trivially win straight grab!"
-    print("[PASS] 4. Stage-2 weak grip / hell preset slip-off verified!")
+    print(f"    standard ufo -> peak_z={peak_z_std:.3f}m, win={res_std['win'] if res_std else None}")
+    assert res_std is not None and peak_z_std > 0.42 and not res_std["win"], (
+        f"Standard preset should lift on stage-1 then slip on stage-2! peak_z={peak_z_std}, res={res_std}"
+    )
+
+    # 2. 台灣摸摸地獄台: 幾乎抓不起 (摸摸爪)
+    sim_hell = ClawSim(machine="ufo", preset="hell", seed=7)
+    sim_hell.auto_active = True
+    sim_hell.auto_target = (0.06, -0.02)
+    bear_bid_h = mujoco.mj_name2id(sim_hell.model, mujoco.mjtObj.mjOBJ_BODY, "plush_bear")
+    peak_z_hell = 0.0
+    res_hell = None
+    for _ in range(9000):
+        res_hell = sim_hell.step()
+        peak_z_hell = max(peak_z_hell, float(sim_hell.data.xpos[bear_bid_h][2]))
+        if res_hell is not None:
+            break
+    print(f"    hell ufo     -> peak_z={peak_z_hell:.3f}m, win={res_hell['win'] if res_hell else None}")
+    assert res_hell is not None and not res_hell["win"] and peak_z_hell < peak_z_std
+    print("[PASS] 4. Realistic standard stage-2 slip & hell weak-claw calibration verified!")
 
 
 def test_midair_grab() -> None:
@@ -116,16 +134,41 @@ def test_midair_grab() -> None:
 
 
 def test_pity_system() -> None:
-    sim = ClawSim(machine="ufo", preset="hell", seed=3)
-    sim.params.pity_after = 2
-    sim.params.pity_enabled = True
-    sim.metrics.consec_miss = 2
-    sim.step(grab=True)
-    assert sim.fsm.pity_active, "Pity should activate when consec_miss >= pity_after"
-    assert abs(sim.fsm.active_grip_force() - 3.5) < 1e-6 or sim.fsm.s == State.DESCEND
-    sim.fsm.begin_grab(0.25)
-    assert abs(sim.fsm.active_grip_force() - sim.params.pity_grip) < 1e-6
-    print("[PASS] 6. Taiwan pity system (保夾) verified")
+    # 連敗達標後, 即使是標準台也能靠保夾強爪穩穩帶進洞口出貨
+    sim = ClawSim(machine="ufo", preset="standard", seed=7)
+    sim.metrics.consec_miss = sim.params.pity_after
+    sim.auto_active = True
+    sim.auto_target = (0.06, -0.02)
+    res = None
+    for _ in range(9000):
+        res = sim.step()
+        if res is not None:
+            break
+    assert res is not None and res["win"] and "保夾" in str(res["note"]), f"Pity should win: {res}"
+    print("[PASS] 6. Taiwan pity system (保夾) end-to-end WIN verified!")
+
+
+def test_glfw_viewport_stability() -> None:
+    from ui.viewport import ClawViewport
+    sim = ClawSim(machine="ufo", preset="standard", seed=7)
+    vp = ClawViewport(sim.model, cam_preset="front")
+    try:
+        for _ in range(15):
+            sim.step(ix=1.0, iy=0.5)
+            vp.render(sim)
+        assert vp.opt.flags[mujoco.mjtVisFlag.mjVIS_TRANSPARENT] == 0
+        assert vp.scn.flags[mujoco.mjtRndFlag.mjRND_WIREFRAME] == 0
+        assert vp.scn.flags[mujoco.mjtRndFlag.mjRND_ADDITIVE] == 0
+        assert vp.scn.flags[mujoco.mjtRndFlag.mjRND_SEGMENT] == 0
+        # 驗證免關窗即時切機台 (rebind)
+        sim2 = ClawSim(machine="bridge", seed=7)
+        vp.rebind(sim2.model, cam_preset="front")
+        for _ in range(5):
+            sim2.step(ix=-0.5)
+            vp.render(sim2)
+    finally:
+        vp.close()
+    print("[PASS] 10. Dedicated GLFW viewport render + rebind + locked flags verified!")
 
 
 def test_hot_params() -> None:
@@ -197,4 +240,5 @@ if __name__ == "__main__":
     test_pity_system()
     test_hot_params()
     test_all_six_machines_and_replay()
+    test_glfw_viewport_stability()
     print("\nALL REAL-PHYSICS VERIFICATION TESTS PASSED!")

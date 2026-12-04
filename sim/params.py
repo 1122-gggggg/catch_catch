@@ -16,13 +16,13 @@ from typing import Dict, Tuple
 @dataclass
 class ClawParams:
     # 1. 一段/二段爪力 + 途中放槍 + 觸頂微震
-    grip_grab: float = 4.8          # 一段爪力 (指尖有效力 N: 抓取 + 初始起吊)
-    grip_hold: float = 1.6          # 二段爪力 (指尖有效力 N: 上升轉弱/觸頂保持)
+    grip_grab: float = 2.60         # 一段爪力 (指尖有效力 N: 抓取 + 初始起吊)
+    grip_hold: float = 0.65         # 二段爪力 (指尖有效力 N: 上升轉弱/觸頂保持, 會對抗回彈彈簧而鬆脫)
     claw_bias: float = 0.0          # 左右/單爪偏力 (-0.4~+0.4, 模擬歪爪或日系雙爪不均)
-    stage2_height: float = 0.24     # 離地起吊超過此高度(m)切二段爪力 (>=0.55 等同觸頂才切)
-    top_jolt: float = 0.18          # 觸頂微震強度 (0=無, 0.3=明顯抖落弱夾)
+    stage2_height: float = 0.16     # 離地起吊超過此高度(m)切二段爪力 (>=0.55 等同觸頂才切)
+    top_jolt: float = 0.22          # 觸頂微震強度 (0=無, 0.3=明顯抖落弱夾)
     release_prob: float = 0.04      # 途中放槍率 (每秒機率, 僅高於 release_height 且非保夾時生效)
-    release_height: float = 0.28    # 超過此起吊高度(m)才允許放槍判定
+    release_height: float = 0.22    # 超過此起吊高度(m)才允許放槍判定
 
     # 2. 天車移動速度 / 加速度 / 急停減速度
     gantry_vel: float = 0.38        # 天車極速 (m/s)
@@ -57,7 +57,7 @@ class ClawParams:
     # 8. 台灣檯保夾機制 & 訓練設定
     pity_enabled: bool = True
     pity_after: int = 8             # 連續未出貨此次數後啟動保夾 (例: 80元保夾 = 8次)
-    pity_grip: float = 8.5          # 保夾爪力 (N, 全程強爪不放槍)
+    pity_grip: float = 4.6          # 保夾爪力 (N, 全程強爪不放槍)
     allow_midair_grab: bool = True  # 允許二收 (下爪途中再按 Space 立即收爪)
     aim_assist: bool = True         # 顯示地面垂直瞄準十字輔助線 (訓練模式)
 
@@ -98,45 +98,45 @@ PRESETS: Dict[str, Tuple[str, Dict[str, float | int | bool]]] = {
     "standard": (
         "台灣標準技術台",
         dict(
-            grip_grab=4.8, grip_hold=1.65, stage2_height=0.22, top_jolt=0.18,
-            release_prob=0.03, gantry_vel=0.38, gantry_accel=2.8, estop_decel=9.5,
-            swing_damping=0.003, claw_friction=0.95, baffle_height=0.065,
-            floor_friction=0.55, claw_close_speed=105.0, pity_after=8, pity_grip=8.5,
+            grip_grab=2.60, grip_hold=0.65, stage2_height=0.16, top_jolt=0.22,
+            release_prob=0.04, gantry_vel=0.38, gantry_accel=2.8, estop_decel=9.5,
+            swing_damping=0.003, claw_friction=0.85, baffle_height=0.065,
+            floor_friction=0.55, claw_close_speed=100.0, pity_after=8, pity_grip=4.6,
         ),
     ),
     "kind": (
         "良心新手台 (好抓練習)",
         dict(
-            grip_grab=6.5, grip_hold=4.2, stage2_height=0.45, top_jolt=0.05,
+            grip_grab=3.60, grip_hold=1.95, stage2_height=0.40, top_jolt=0.04,
             release_prob=0.0, gantry_vel=0.34, gantry_accel=2.4, estop_decel=7.0,
-            swing_damping=0.006, claw_friction=1.15, baffle_height=0.035,
-            floor_friction=0.45, claw_close_speed=120.0, pity_after=5, pity_grip=9.0,
+            swing_damping=0.006, claw_friction=1.05, baffle_height=0.035,
+            floor_friction=0.45, claw_close_speed=115.0, pity_after=5, pity_grip=5.2,
         ),
     ),
     "hell": (
         "台灣摸摸地獄台 (弱爪高擋板)",
         dict(
-            grip_grab=2.8, grip_hold=0.75, stage2_height=0.12, top_jolt=0.35,
+            grip_grab=1.55, grip_hold=0.25, stage2_height=0.08, top_jolt=0.35,
             release_prob=0.14, gantry_vel=0.42, gantry_accel=3.4, estop_decel=11.0,
             swing_damping=0.0025, claw_friction=0.42, baffle_height=0.115,
-            floor_friction=0.80, claw_close_speed=80.0, pity_after=15, pity_grip=7.5,
+            floor_friction=0.80, claw_close_speed=75.0, pity_after=15, pity_grip=4.2,
         ),
     ),
     "whip": (
         "甩爪專練台 (極低阻尼高急停)",
         dict(
-            grip_grab=4.6, grip_hold=1.3, stage2_height=0.25, top_jolt=0.20,
+            grip_grab=2.75, grip_hold=0.60, stage2_height=0.18, top_jolt=0.20,
             release_prob=0.02, gantry_vel=0.46, gantry_accel=4.0, estop_decel=14.0,
-            swing_damping=0.0012, claw_friction=0.90, baffle_height=0.07,
-            floor_friction=0.40, claw_close_speed=115.0, pity_after=10, pity_grip=8.5,
+            swing_damping=0.0012, claw_friction=0.85, baffle_height=0.07,
+            floor_friction=0.40, claw_close_speed=110.0, pity_after=10, pity_grip=4.6,
         ),
     ),
     "jp_ufo": (
         "日系 UFO 雙爪標準設定",
         dict(
-            grip_grab=3.6, grip_hold=2.4, claw_bias=0.08, stage2_height=0.40, top_jolt=0.05,
+            grip_grab=2.10, grip_hold=1.05, claw_bias=0.08, stage2_height=0.35, top_jolt=0.05,
             release_prob=0.0, gantry_vel=0.32, gantry_accel=2.2, estop_decel=5.5,
-            swing_damping=0.015, claw_friction=0.65, baffle_height=0.0,
+            swing_damping=0.015, claw_friction=0.60, baffle_height=0.0,
             floor_friction=0.55, claw_open_deg=-28.0, claw_close_deg=12.0,
             claw_close_speed=85.0, pity_enabled=False,
         ),
@@ -145,20 +145,20 @@ PRESETS: Dict[str, Tuple[str, Dict[str, float | int | bool]]] = {
 
 # Domain randomization 範圍 (技術適應力訓練)
 RANDOMIZE = {
-    "grip_grab": (2.8, 6.2),
-    "grip_hold": (0.7, 3.2),
+    "grip_grab": (1.5, 3.6),
+    "grip_hold": (0.25, 1.5),
     "claw_bias": (-0.25, 0.25),
-    "stage2_height": (0.12, 0.42),
+    "stage2_height": (0.08, 0.35),
     "release_prob": (0.0, 0.12),
     "gantry_vel": (0.28, 0.48),
     "estop_decel": (5.5, 13.5),
     "swing_damping": (0.0012, 0.014),
-    "claw_friction": (0.38, 1.15),
+    "claw_friction": (0.38, 1.05),
     "toy_mass_scale": (0.75, 1.45),
     "com_offset": (0.0, 0.028),
     "baffle_height": (0.02, 0.12),
     "floor_friction": (0.30, 0.85),
-    "claw_close_speed": (65.0, 145.0),
+    "claw_close_speed": (65.0, 140.0),
 }
 
 

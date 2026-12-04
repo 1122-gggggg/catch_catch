@@ -7,7 +7,7 @@
   1 / 2 / 3 / 4           : 切換鏡頭 (正面 / 側面 / 俯視 / 洞口特寫)
   L                       : 開關地面瞄準輔助雷射
   R / 搖桿 X              : 重置商品擺位
-  Q                       : 離開
+  Q / Esc                 : 離開
   滑鼠左鍵拖曳 / 滾輪 / 右鍵 : 自由旋轉 / 縮放 / 平移 3D 視角
 """
 from __future__ import annotations
@@ -25,8 +25,8 @@ import numpy as np
 
 from input.stick import Stick, poll_keyboard
 from model.builder import MACHINES
-from sim.engine import CAMERA_PRESETS, ClawSim, apply_camera_preset
-from sim.params import ClawParams, PRESETS, apply_preset, randomize_params
+from sim.engine import CAMERA_PRESETS, ClawSim
+from sim.params import PRESETS, apply_preset, randomize_params
 
 
 DEFAULT_REC_PATH = os.path.join(tempfile.gettempdir(), "catch_catch_last.npz")
@@ -66,7 +66,7 @@ def run(
     stick = Stick()
     print(f"machine: {sim.machine} ({sim.spec.label}) | claw={sim.spec.claw_type} | stick={stick}")
     print(
-        f"params: grab={sim.params.grip_grab:.1f}N hold={sim.params.grip_hold:.1f}N "
+        f"params: grab={sim.params.grip_grab:.2f}N hold={sim.params.grip_hold:.2f}N "
         f"mu={sim.params.claw_friction:.2f} swing_d={sim.params.swing_damping:.4f} "
         f"baffle={sim.params.baffle_height*100:.1f}cm"
     )
@@ -91,15 +91,15 @@ def run(
         print(sim.metrics.report() if sim.metrics.tries else f"done (headless {sim.steps} steps)")
         return 0
 
-    # --- 互動 3D 視窗 + 台主調台面板 ---
-    import mujoco.viewer as viewer_mod
+    # --- 專用單執行緒 GLFW 3D 視窗 (零熱鍵衝突、零閃色透明) + 台主調台面板 ---
+    from ui.viewport import ClawViewport
 
     cam_name = cam or sim.spec.default_cam
-    show_mj_ui = no_panel
-    viewer = viewer_mod.launch_passive(
-        sim.model, sim.data, show_left_ui=show_mj_ui, show_right_ui=show_mj_ui
+    viewport = ClawViewport(
+        sim.model,
+        cam_preset=cam_name,
+        pos=(468, 24) if not no_panel else (120, 40),
     )
-    apply_camera_preset(viewer, cam_name)
 
     pending_actions: list[tuple[str, Optional[str]]] = []
     panel = None
@@ -113,10 +113,10 @@ def run(
                 on_action=lambda act, arg: pending_actions.append((act, arg)),
             )
         except Exception as e:
-            print(f"panel unavailable (continuing with 3D viewer only): {e}")
+            print(f"panel unavailable (continuing with 3D viewport only): {e}")
 
     print(
-        "keys: WASD/方向鍵 移動與甩爪 | Space 下爪/二收 | E 急停 | 1-4 視角 | L 瞄準線 | R 重置 | Q 離開"
+        "keys: WASD/方向鍵 移動與甩爪 | Space 下爪/二收 | E 急停 | 1-4 視角 | L 瞄準線 | R 重置 | Q/Esc 離開"
     )
 
     # 60Hz 畫面同步 / 500Hz 物理步進 (每幀約 8 步, 1 秒物理 == 1 秒真實時間)
@@ -129,21 +129,17 @@ def run(
     hud_counter = 0
 
     try:
-        while viewer.is_running():
+        while viewport.is_running():
             frame_t0 = time.perf_counter()
 
-            # 1. 處理調台面板送出的動作 (切台 / 套用預設 / 重置 / 鏡頭 / 錄播)
+            # 1. 處理調台面板動作 (免關窗秒切機台 / 套用預設 / 重置 / 鏡頭 / 錄播)
             while pending_actions:
                 act, arg = pending_actions.pop(0)
                 if act == "switch_machine" and arg in MACHINES:
-                    viewer.close()
                     sim = ClawSim(machine=arg, seed=seed)
                     sim.auto_active = False
-                    viewer = viewer_mod.launch_passive(
-                        sim.model, sim.data, show_left_ui=show_mj_ui, show_right_ui=show_mj_ui
-                    )
                     cam_name = sim.spec.default_cam
-                    apply_camera_preset(viewer, cam_name)
+                    viewport.rebind(sim.model, cam_preset=cam_name)
                     if panel:
                         panel.bind_params(sim.params, sim.machine)
                     print(f"switched machine -> {sim.machine} ({sim.spec.label})")
@@ -159,12 +155,12 @@ def run(
                     if panel:
                         panel.sync_from_params()
                     print(
-                        f"randomized: grab={sim.params.grip_grab:.1f}N hold={sim.params.grip_hold:.1f}N "
+                        f"randomized: grab={sim.params.grip_grab:.2f}N hold={sim.params.grip_hold:.2f}N "
                         f"mu={sim.params.claw_friction:.2f} baffle={sim.params.baffle_height*100:.1f}cm"
                     )
                 elif act == "cam" and arg in CAMERA_PRESETS:
                     cam_name = arg
-                    apply_camera_preset(viewer, cam_name)
+                    viewport.set_camera(cam_name)
                 elif act == "reset":
                     sim.cancel_replay_takeover()
                     sim.auto_active = False
@@ -186,23 +182,22 @@ def run(
                     target_rec = last_saved_rec or (rec_out_path if os.path.exists(rec_out_path) else None)
                     if target_rec and os.path.exists(target_rec):
                         rep_m = str(np.load(target_rec, allow_pickle=True)["machine"])
-                        viewer.close()
                         if rep_m != sim.machine:
                             sim = ClawSim(machine=rep_m, seed=seed)
                         n = sim.load_replay(target_rec)
-                        viewer = viewer_mod.launch_passive(
-                            sim.model, sim.data, show_left_ui=show_mj_ui, show_right_ui=show_mj_ui
-                        )
-                        apply_camera_preset(viewer, sim.spec.default_cam)
+                        viewport.rebind(sim.model, cam_preset=sim.spec.default_cam)
                         if panel:
                             panel.bind_params(sim.params, sim.machine)
                         print(f"replaying {target_rec} ({n} steps)")
                     else:
                         print("尚無錄製檔，請先按「開始錄製」玩一局再停止存檔。")
 
-            # 2. 讀取搖桿 + 鍵盤
+            # 2. 讀取輸入 (USB 搖桿 + 3D 視窗 GLFW 按鍵 + 面板焦點按鍵)
             sx, sy, s_grab, s_estop, s_reset = stick.read()
-            kb = poll_keyboard(require_own_focus=True)
+            kb_gl = viewport.poll_keys()
+            kb_os = poll_keyboard(require_own_focus=True)
+            kb = {k: bool(kb_gl.get(k) or kb_os.get(k)) for k in kb_gl}
+
             if kb.get("q"):
                 break
 
@@ -218,7 +213,7 @@ def run(
             for idx_k, cname in (("cam1", "front"), ("cam2", "side"), ("cam3", "top"), ("cam4", "chute")):
                 if kb.get(idx_k) and not prev_keys[idx_k]:
                     cam_name = cname
-                    apply_camera_preset(viewer, cname)
+                    viewport.set_camera(cname)
             for k in prev_keys:
                 prev_keys[k] = bool(kb.get(k))
             prev_stick_reset = s_reset
@@ -230,11 +225,10 @@ def run(
             grab = s_grab or bool(kb.get("space"))
             estop = s_estop or bool(kb.get("e"))
 
-            # 若手動輸入則取消自動試玩
             if sim.auto_active and (abs(ix) > 0.05 or abs(iy) > 0.05 or grab):
                 sim.auto_active = False
 
-            # 3. 執行本幀物理子步 (精確即時節奏)
+            # 3. 物理子步 (500Hz 精確步進)
             for _ in range(substeps_per_frame):
                 res = sim.step(ix=ix, iy=iy, grab=grab, estop=estop)
                 if res is not None:
@@ -245,9 +239,8 @@ def run(
                     if sim.auto_active:
                         sim.auto_active = False
 
-            # 4. 更新 3D 瞄準輔助線並同步畫面
-            sim.render_overlay(viewer)
-            viewer.sync()
+            # 4. 單執行緒同步渲染 3D 畫面 + HUD
+            viewport.render(sim)
 
             # 5. 每 2 幀 (~30Hz) 協作刷新 Tkinter 面板
             hud_counter += 1
@@ -256,7 +249,6 @@ def run(
                 if not panel.poll():
                     panel = None
 
-            # 精準幀率節流，確保真實物理時間 1:1
             elapsed = time.perf_counter() - frame_t0
             remain = render_dt - elapsed
             if remain > 0.001:
@@ -265,10 +257,7 @@ def run(
         if sim.ctrl_log:
             n = sim.stop_and_save_recording(rec_out_path)
             print(f"record saved: {rec_out_path} steps={n}")
-        try:
-            viewer.close()
-        except Exception:
-            pass
+        viewport.close()
         if panel is not None:
             panel.destroy()
 

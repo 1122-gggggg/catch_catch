@@ -83,7 +83,7 @@
       <geom name="fixed_rail_f" type="cylinder" fromto="-0.37 -0.32 0.855 0.37 -0.32 0.855" size="0.007" material="chrome" contype="0" conaffinity="0"/>
       <geom name="fixed_rail_b" type="cylinder" fromto="-0.37 0.32 0.855 0.37 0.32 0.855" size="0.007" material="chrome" contype="0" conaffinity="0"/>
 
-      <!-- 底座圍板 (左前角預留洞口取物視窗) -->
+      <!-- 底座圍板 (左前角預留洞口取物視窗，僅台灣洞口機台顯示) -->
       <geom name="base_right" type="box" size="0.265 0.34 0.11" pos="0.115 0 0.11" material="cabinet_dark" contype="0" conaffinity="0"/>
       <geom name="base_back_l" type="box" size="0.115 0.225 0.11" pos="-0.265 0.115 0.11" material="cabinet_dark" contype="0" conaffinity="0"/>
       <geom name="base_bottom" type="box" size="0.40 0.35 0.015" pos="0 0 0.015" material="cabinet_dark" contype="1" conaffinity="3"/>
@@ -244,37 +244,37 @@
             <geom name="hub_spider" type="cylinder" size="0.029 0.007" pos="0 0 -0.022" mass="0.02" material="gantry_body" contype="2" conaffinity="1"/>
               <body name="finger_mount_0" pos="0 0 -0.024" euler="0 0 0">
                 <body name="finger0" pos="0.025 0 0">
-                  <joint name="claw0" type="hinge" axis="0 1 0" range="-34 26" damping="0.012" armature="0.0005"/>
+                  <joint name="claw0" type="hinge" axis="0 1 0" range="-34 26" damping="0.008" armature="0.0005" stiffness="0.042" springref="-26"/>
                   <geom name="arm_u0" type="capsule" fromto="0 0 0 0.046 0 -0.052" size="0.0045" mass="0.018"
                         material="chrome" contype="2" conaffinity="1"/>
                   <geom name="arm_l0" type="capsule" fromto="0.046 0 -0.052 0.024 0 -0.114" size="0.0045" mass="0.018"
                         material="chrome" contype="2" conaffinity="1"/>
                   <geom name="tip0" type="capsule" fromto="0.024 0 -0.114 0.009 0 -0.130" size="0.0072" mass="0.010"
-                        material="tipmat" friction="0.950 0.05 0.02" solref="-4500 -180" solimp="0.9 0.95 0.005"
+                        material="tipmat" friction="0.850 0.05 0.02" solref="-4500 -180" solimp="0.9 0.95 0.005"
                         contype="2" conaffinity="1"/>
                 </body>
               </body>
               <body name="finger_mount_1" pos="0 0 -0.024" euler="0 0 120">
                 <body name="finger1" pos="0.025 0 0">
-                  <joint name="claw1" type="hinge" axis="0 1 0" range="-34 26" damping="0.012" armature="0.0005"/>
+                  <joint name="claw1" type="hinge" axis="0 1 0" range="-34 26" damping="0.008" armature="0.0005" stiffness="0.042" springref="-26"/>
                   <geom name="arm_u1" type="capsule" fromto="0 0 0 0.046 0 -0.052" size="0.0045" mass="0.018"
                         material="chrome" contype="2" conaffinity="1"/>
                   <geom name="arm_l1" type="capsule" fromto="0.046 0 -0.052 0.024 0 -0.114" size="0.0045" mass="0.018"
                         material="chrome" contype="2" conaffinity="1"/>
                   <geom name="tip1" type="capsule" fromto="0.024 0 -0.114 0.009 0 -0.130" size="0.0072" mass="0.010"
-                        material="tipmat" friction="0.950 0.05 0.02" solref="-4500 -180" solimp="0.9 0.95 0.005"
+                        material="tipmat" friction="0.850 0.05 0.02" solref="-4500 -180" solimp="0.9 0.95 0.005"
                         contype="2" conaffinity="1"/>
                 </body>
               </body>
               <body name="finger_mount_2" pos="0 0 -0.024" euler="0 0 240">
                 <body name="finger2" pos="0.025 0 0">
-                  <joint name="claw2" type="hinge" axis="0 1 0" range="-34 26" damping="0.012" armature="0.0005"/>
+                  <joint name="claw2" type="hinge" axis="0 1 0" range="-34 26" damping="0.008" armature="0.0005" stiffness="0.042" springref="-26"/>
                   <geom name="arm_u2" type="capsule" fromto="0 0 0 0.046 0 -0.052" size="0.0045" mass="0.018"
                         material="chrome" contype="2" conaffinity="1"/>
                   <geom name="arm_l2" type="capsule" fromto="0.046 0 -0.052 0.024 0 -0.114" size="0.0045" mass="0.018"
                         material="chrome" contype="2" conaffinity="1"/>
                   <geom name="tip2" type="capsule" fromto="0.024 0 -0.114 0.009 0 -0.130" size="0.0072" mass="0.010"
-                        material="tipmat" friction="0.950 0.05 0.02" solref="-4500 -180" solimp="0.9 0.95 0.005"
+                        material="tipmat" friction="0.850 0.05 0.02" solref="-4500 -180" solimp="0.9 0.95 0.005"
                         contype="2" conaffinity="1"/>
                 </body>
               </body>
@@ -296,8 +296,8 @@
     <position name="ax" joint="jx" kp="360" kv="28" forcerange="-80 80"/>
     <position name="ay" joint="jy" kp="360" kv="28" forcerange="-80 80"/>
     <position name="az" joint="jz" kp="450" kv="24" forcerange="-45 45"/>
-    <position name="ac0" joint="claw0" kp="12.0" kv="0.18" forcerange="-0.6240 0.6240"/>
-    <position name="ac1" joint="claw1" kp="12.0" kv="0.18" forcerange="-0.6240 0.6240"/>
-    <position name="ac2" joint="claw2" kp="12.0" kv="0.18" forcerange="-0.6240 0.6240"/>
+    <position name="ac0" joint="claw0" kp="10.0" kv="0.10" forcerange="-0.3380 0.3380"/>
+    <position name="ac1" joint="claw1" kp="10.0" kv="0.10" forcerange="-0.3380 0.3380"/>
+    <position name="ac2" joint="claw2" kp="10.0" kv="0.10" forcerange="-0.3380 0.3380"/>
   </actuator>
 </mujoco>

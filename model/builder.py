@@ -258,7 +258,7 @@ def _gantry_and_claw_xml(claw_type: str, p: ClawParams) -> Tuple[str, str]:
         for idx, ang in enumerate(angles):
             finger_blocks.append(f"""              <body name="finger_mount_{idx}" pos="0 0 -0.024" euler="0 0 {ang}">
                 <body name="finger{idx}" pos="0.025 0 0">
-                  <joint name="claw{idx}" type="hinge" axis="0 1 0" range="-34 26" damping="0.012" armature="0.0005"/>
+                  <joint name="claw{idx}" type="hinge" axis="0 1 0" range="-34 26" damping="0.008" armature="0.0005" stiffness="0.042" springref="-26"/>
                   <geom name="arm_u{idx}" type="capsule" fromto="0 0 0 0.046 0 -0.052" size="0.0045" mass="0.018"
                         material="chrome" contype="2" conaffinity="1"/>
                   <geom name="arm_l{idx}" type="capsule" fromto="0.046 0 -0.052 0.024 0 -0.114" size="0.0045" mass="0.018"
@@ -269,7 +269,7 @@ def _gantry_and_claw_xml(claw_type: str, p: ClawParams) -> Tuple[str, str]:
                 </body>
               </body>""")
             act_blocks.append(
-                f'    <position name="ac{idx}" joint="claw{idx}" kp="12.0" kv="0.18" forcerange="{-tau:.4f} {tau:.4f}"/>'
+                f'    <position name="ac{idx}" joint="claw{idx}" kp="10.0" kv="0.10" forcerange="{-tau:.4f} {tau:.4f}"/>'
             )
     else:
         # 日系 UFO 雙爪 (180° 對稱折彎爪 + 內勾平爪尖)
@@ -279,7 +279,7 @@ def _gantry_and_claw_xml(claw_type: str, p: ClawParams) -> Tuple[str, str]:
         for idx, ang in enumerate(angles):
             finger_blocks.append(f"""              <body name="finger_mount_{idx}" pos="0 0 -0.024" euler="0 0 {ang}">
                 <body name="finger{idx}" pos="0.026 0 0">
-                  <joint name="claw{idx}" type="hinge" axis="0 1 0" range="-35 28" damping="0.012" armature="0.0005"/>
+                  <joint name="claw{idx}" type="hinge" axis="0 1 0" range="-35 28" damping="0.008" armature="0.0005" stiffness="0.036" springref="-28"/>
                   <geom name="arm_u{idx}" type="capsule" fromto="0 0 0 0.058 0 -0.048" size="0.0045" mass="0.018"
                         material="chrome" contype="2" conaffinity="1"/>
                   <geom name="arm_l{idx}" type="capsule" fromto="0.058 0 -0.048 0.036 0 -0.118" size="0.0045" mass="0.018"
@@ -290,7 +290,7 @@ def _gantry_and_claw_xml(claw_type: str, p: ClawParams) -> Tuple[str, str]:
                 </body>
               </body>""")
             act_blocks.append(
-                f'    <position name="ac{idx}" joint="claw{idx}" kp="12.0" kv="0.18" forcerange="{-tau:.4f} {tau:.4f}"/>'
+                f'    <position name="ac{idx}" joint="claw{idx}" kp="10.0" kv="0.10" forcerange="{-tau:.4f} {tau:.4f}"/>'
             )
 
     fingers_xml = "\n".join(finger_blocks)

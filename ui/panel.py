@@ -17,8 +17,8 @@ from sim.params import ClawParams, PRESETS
 
 SLIDER_GROUPS: List[Tuple[str, List[Tuple[str, str, float, float, float, str]]]] = [
     ("1. 爪力 / 二段 / 放槍", [
-        ("grip_grab", "一段抓力 (N)", 0.8, 9.0, 0.1, "{:.1f} N"),
-        ("grip_hold", "二段頂力 (N)", 0.3, 7.0, 0.1, "{:.1f} N"),
+        ("grip_grab", "一段抓力 (N)", 0.50, 6.00, 0.05, "{:.2f} N"),
+        ("grip_hold", "二段頂力 (N)", 0.10, 4.00, 0.05, "{:.2f} N"),
         ("stage2_height", "二段切換高度 (m)", 0.04, 0.55, 0.01, "{:.2f} m"),
         ("release_prob", "途中放槍率 (/s)", 0.0, 0.30, 0.01, "{:.2f}"),
         ("top_jolt", "觸頂微震強度", 0.0, 0.50, 0.02, "{:.2f}"),
@@ -48,7 +48,7 @@ SLIDER_GROUPS: List[Tuple[str, List[Tuple[str, str, float, float, float, str]]]]
         ("claw_close_deg", "閉合角度 (°)", 0.0, 24.0, 1.0, "{:.0f}°"),
         ("claw_close_speed", "閉合速度 (°/s)", 35.0, 200.0, 5.0, "{:.0f}°/s"),
         ("pity_after", "保夾連敗次數", 1.0, 20.0, 1.0, "{:.0f} 次"),
-        ("pity_grip", "保夾爪力 (N)", 4.0, 12.0, 0.2, "{:.1f} N"),
+        ("pity_grip", "保夾爪力 (N)", 2.0, 7.0, 0.1, "{:.1f} N"),
     ]),
 ]
 
@@ -291,7 +291,7 @@ class ControlPanel:
             text=f"出貨: {tele['wins']} / {tele['tries']} ({tele['win_rate']:.1f}%) | 投幣: ${tele['spent']}"
         )
         self.lbl_live.configure(
-            text=f"目前爪力: {tele['grip_n']:.1f}N | 繩長: {tele['cable_cm']:.1f}cm | 甩幅: {tele['swing_mag']:.1f}°"
+            text=f"目前爪力: {tele['grip_n']:.2f}N | 繩長: {tele['cable_cm']:.1f}cm | 甩幅: {tele['swing_mag']:.1f}°"
         )
         self.lbl_last.configure(text=f"最近結算: {tele['last_event']}")
 
