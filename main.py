@@ -24,25 +24,29 @@ def trapezoid(cur, target, vel, vmax, accel, dt):
         cur, vel = target, 0.0
     return cur, vel
 
-def apply_params(spec, p: ClawParams):
-    """把 8 組參數寫進 MuJoCo model spec (需 mujoco)."""
+def apply_params(model, p: ClawParams):
+    """把 8 組參數寫進編譯後 model (numpy arrays, 跨 MuJoCo 3/4 穩定)."""
     import mujoco
-    m = spec
+    def aid(n):
+        return mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, n)
+    def gid(n):
+        return mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, n)
+    def jid(n):
+        return mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, n)
     # 爪力: actuator forcerange
     for an in ("ac0", "ac1", "ac2"):
-        a = m.actuator(an)
-        a.forcerange = [-p.grip_strong, p.grip_strong]
+        model.actuator_forcerange[aid(an)] = [-p.grip_strong, p.grip_strong]
     # 爪套摩擦
     for gn in ("tip0", "tip1", "tip2"):
-        m.geom(gn).friction = [p.claw_friction, 0.05, 0.05]
-    # 擺錘阻尼 (甩爪幅度)
-    m.joint("swing_x").damping = p.swing_damping
-    m.joint("swing_y").damping = p.swing_damping
-    # 擋板 / 洞口高度 / 斜坡
-    m.geom("baffle").size = [0.005, 0.20, p.baffle_height / 2]
-    m.geom("baffle").pos = [p.baffle_x, 0, p.floor_z + p.baffle_height / 2]
-    m.geom("prize_floor").pos = [0, 0, p.floor_z]
-    return m
+        model.geom_friction[gid(gn)] = [p.claw_friction, 0.05, 0.05]
+    # 擺錘阻尼 (甩爪幅度): joint -> dof
+    for jn in ("swing_x", "swing_y"):
+        dof = model.jnt_dofadr[jid(jn)]
+        model.dof_damping[dof] = p.swing_damping
+    # 擋板 / 洞口高度
+    model.geom_size[gid("baffle")] = [0.005, 0.20, p.baffle_height / 2]
+    model.geom_pos[gid("baffle")] = [p.baffle_x, 0, p.floor_z + p.baffle_height / 2]
+    model.geom_pos[gid("prize_floor")] = [0, 0, p.floor_z]
 
 def randomize(p: ClawParams):
     for k, (lo, hi) in RANDOMIZE.items():
@@ -54,9 +58,8 @@ def run(headless=False, randomize_on_reset=False):
     p = ClawParams()
     if randomize_on_reset:
         randomize(p)
-    spec = mujoco.MjSpec.from_file(MODEL)
-    apply_params(spec, p)
-    model = spec.compile()
+    model = mujoco.MjModel.from_xml_path(MODEL)
+    apply_params(model, p)
     data = mujoco.MjData(model)
 
     fsm = ClawFSM(p)
