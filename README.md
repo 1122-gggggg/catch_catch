@@ -34,3 +34,12 @@ input/stick.py          # USB 搖桿 (pygame/inputs/鍵盤)
 train/metrics.py        # 成功率 / 落點誤差
 main.py                 # 梯形速度規劃 + 模擬主迴圈
 ```
+
+## 機器 (youtool クレトレ對應練台)
+
+```bash
+python main.py --machine ufo     # 三爪洞口台 (預設)
+python main.py --machine bridge  # 橋渡し: 箱壓雙桿, 推一端進縫
+python main.py --machine mae     # 前落とし: 層板邊緣, 一點一點往前頂
+python main.py --machine hook    # フック: 勾起金屬環掛上橫銷
+```

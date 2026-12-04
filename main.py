@@ -10,7 +10,12 @@ from sim.fsm import ClawFSM, State
 from train.metrics import Metrics
 import random
 
-MODEL = os.path.join(os.path.dirname(__file__), "model", "claw_machine.xml")
+MACHINES = {
+    "ufo": ("model/claw_machine.xml", (0.28, 0.19)),   # 三爪洞口台
+    "bridge": ("model/bridge.xml", (0.0, 0.0)),         # 橋渡し
+    "mae": ("model/maetoshi.xml", (0.0, -0.18)),        # 前落とし
+    "hook": ("model/hook.xml", (-0.125, 0.0)),          # フック掛銷位置
+}
 
 def trapezoid(cur, target, vel, vmax, accel, dt):
     err = target - cur
@@ -43,27 +48,30 @@ def apply_params(model, p: ClawParams):
     for jn in ("swing_x", "swing_y"):
         dof = model.jnt_dofadr[jid(jn)]
         model.dof_damping[dof] = p.swing_damping
-    # 擋板 / 洞口高度
-    model.geom_size[gid("baffle")] = [0.005, 0.20, p.baffle_height / 2]
-    model.geom_pos[gid("baffle")] = [p.baffle_x, 0, p.floor_z + p.baffle_height / 2]
-    model.geom_pos[gid("prize_floor")] = [0, 0, p.floor_z]
+    # 擋板 / 洞口高度 (只在有該零件的機器上生效)
+    if gid("baffle") >= 0:
+        model.geom_size[gid("baffle")] = [0.005, 0.20, p.baffle_height / 2]
+        model.geom_pos[gid("baffle")] = [p.baffle_x, 0, p.floor_z + p.baffle_height / 2]
+    if gid("prize_floor") >= 0:
+        model.geom_pos[gid("prize_floor")] = [0, 0, p.floor_z]
 
 def randomize(p: ClawParams):
     for k, (lo, hi) in RANDOMIZE.items():
         setattr(p, k, random.uniform(lo, hi))
     return p
 
-def run(headless=False, randomize_on_reset=False):
+def run(headless=False, randomize_on_reset=False, machine="ufo"):
     import mujoco
     p = ClawParams()
     if randomize_on_reset:
         randomize(p)
-    model = mujoco.MjModel.from_xml_path(MODEL)
+    xml, hole = MACHINES[machine]
+    model = mujoco.MjModel.from_xml_path(os.path.join(os.path.dirname(__file__), xml))
     apply_params(model, p)
     data = mujoco.MjData(model)
 
     fsm = ClawFSM(p)
-    met = Metrics(hole_xy=p.hole_xy)
+    met = Metrics(hole_xy=hole)
     keys = {"ax": 0.0, "ay": 0.0, "grab": False, "estop": False}
     vx = vy = 0.0
     tx, ty = 0.0, 0.0   # 目標位置
@@ -168,5 +176,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--headless", action="store_true")
     ap.add_argument("--randomize", action="store_true")
+    ap.add_argument("--machine", choices=list(MACHINES), default="ufo")
     a = ap.parse_args()
-    run(headless=a.headless, randomize_on_reset=a.randomize)
+    run(headless=a.headless, randomize_on_reset=a.randomize, machine=a.machine)
